@@ -61,8 +61,4 @@ else
   -- WindowResize
   vim.g["winresizer_start_key"] = "<Leader>w"
   map("n", "<leader>w", "<cmd>WinResizerStartResize<CR>", opt)
-
-  -- Avante
-  map("n", "<leader>ao", '<cmd>lua require("avante.api").add_buffer_files()<CR>', opt)
-  map("n", "<leader>ap", '<cmd>AvanteStop<CR>', opt)
 end
