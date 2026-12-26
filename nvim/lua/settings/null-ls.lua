@@ -19,6 +19,23 @@ local function formatter(name, bufnr)
   return vim.fs.joinpath(tools.mason, "bin", name)
 end
 
+-- Protect everything through the first PHP tag. XML processing instructions
+-- belong to the template, and the expression after <?= belongs to PHP.
+local function php_prefix(text)
+  for pos in text:gmatch("<%?()") do
+    if text:sub(pos, pos) == "=" then
+      return text:sub(1, pos)
+    end
+    if text:sub(pos, pos + 2):lower() == "php" then
+      -- PHP accepts only space, tab, CR, LF or EOF after the long tag.
+      local next_char = text:sub(pos + 3, pos + 3)
+      if next_char == "" or next_char:match("[ \t\r\n]") then
+        return text:sub(1, pos + 2)
+      end
+    end
+  end
+end
+
 -- PHPCBF can emit fatal errors on stdout and stderr together. Only apply successful output.
 local function format_php(params, done)
   local rules = tools.find(params.bufname, phpcs_filenames)
@@ -36,29 +53,43 @@ local function format_php(params, done)
     "1",
     "-",
   }
+  -- none-ls adds a synthetic final entry only with both 'eol' and 'fixeol'.
+  -- Send the actual buffer lines and its terminator using LF throughout.
+  local last = vim.api.nvim_buf_line_count(params.bufnr)
+  local eol = vim.bo[params.bufnr].endofline and "\n" or ""
   local opts = {
     cwd = rules and vim.fs.dirname(rules) or home,
-    stdin = utils.join_at_newline(params.bufnr, params.content),
+    stdin = table.concat(params.content, "\n", 1, last) .. eol,
     timeout = 4000,
   }
-  -- Preserve the opening tag and any HTML before it, including in <?= templates.
-  local prefix = opts.stdin:match("^(.-<%?[%a=]+)")
+  local prefix = php_prefix(opts.stdin)
   if not prefix then
     return done()
   end
+  -- End on the final character. Replacing past EOF lets Neovim strip a second
+  -- newline after none-ls already removed the file terminator.
+  local encoding = require("null-ls.client").get_offset_encoding()
+  local end_col = vim.str_utfindex(params.content[last], encoding) + 1
   local function on_exit(result)
+    -- none-ls strips one trailing newline byte. Neovim restores fileformat on write.
+    local output = (result.stdout or ""):gsub("\r\n", "\n")
     -- PHPCBF 3 reports a successful fix with status 1.
     if
       (result.code ~= 0 and result.code ~= 1)
       or result.signal ~= 0
       or result.stderr ~= ""
-      or not vim.startswith(result.stdout, prefix)
+      or php_prefix(output) ~= prefix
     then
       local message = "PHPCBF failed (exit " .. result.code .. "). Check the coding standard and PHP runtime."
       vim.notify(message, vim.log.levels.ERROR)
       return done()
     end
-    done({ { text = result.stdout } })
+    -- With 'noeol' a final separator can belong to an actual empty line.
+    -- Give none-ls a terminator to consume without removing that separator.
+    if eol == "" and params.content[last] == "" and vim.endswith(output, "\n") then
+      output = output .. "\n"
+    end
+    done({ { text = output, end_row = last, end_col = end_col } })
   end
   if not pcall(vim.system, cmd, opts, vim.schedule_wrap(on_exit)) then
     vim.notify("Could not start PHPCBF. Check the executable and PHP runtime.", vim.log.levels.ERROR)
@@ -109,23 +140,10 @@ null_ls.setup({
   },
 })
 
-local function format()
-  local selected
-  for _, client in ipairs(vim.lsp.get_clients({ bufnr = 0, method = "textDocument/formatting" })) do
-    if client.name == "null-ls" then
-      local source = null_ls.get_source({ filetype = vim.bo.filetype, method = null_ls.methods.FORMATTING })[1]
-      if source and vim.fn.executable(formatter(source.name, 0)) == 1 then
-        selected = client
-        break
-      end
-    else
-      selected = selected or client
-    end
-  end
-  if selected then
-    return vim.lsp.buf.format({ id = selected.id, timeout_ms = 5000 })
-  end
-  vim.notify("No formatter available for " .. vim.bo.filetype, vim.log.levels.WARN)
+local function available(buf)
+  -- none-ls runs all matching sources sequentially for a single LSP request.
+  local sources = require("null-ls.sources").get_available(vim.bo[buf].filetype, null_ls.methods.FORMATTING)
+  return #sources == 1 and vim.fn.executable(formatter(sources[1].name, buf)) == 1
 end
 
-return { format = format }
+return { available = available }

@@ -72,14 +72,7 @@ else
       end
     end,
   })
-  map("n", "<A-f>", function()
-    -- The plugin loads this module on BufReadPre or BufNewFile.
-    local provider = package.loaded["settings.null-ls"]
-    if type(provider) == "table" then
-      return provider.format()
-    end
-    vim.notify("No formatter available for this buffer", vim.log.levels.WARN)
-  end, opt)
+  map("n", "<A-f>", require("settings.format").format, opt)
 
   -- fzf
   vim.cmd([[

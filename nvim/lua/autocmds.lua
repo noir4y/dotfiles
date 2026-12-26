@@ -1,39 +1,94 @@
-local autocmd = vim.api.nvim_create_autocmd
+local api = vim.api
+local autocmd = api.nvim_create_autocmd
 local sensitive = require("sensitive")
+local focused_win = api.nvim_get_current_win()
+local foreground = api.nvim_get_current_buf()
 local saved_clipboard
+local switching = false
 
-local function protect_file(buf, focused)
-  local private = sensitive.matches(vim.api.nvim_buf_get_name(buf))
-  -- :saveas and :file keep the original undo history, including deleted lines.
-  if private or vim.b[buf].sensitive_history then
-    vim.b[buf].sensitive_history = true
-    vim.bo[buf].swapfile, vim.bo[buf].undofile = false, false
-    -- A previously ordinary buffer may already have a Copilot client.
-    for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf, name = "copilot" })) do
-      vim.lsp.buf_detach_client(buf, client.id)
-    end
-  end
+-- nvim_win_set_buf on another split emits BufEnter without moving focus.
+local function is_focused_window()
+  return api.nvim_get_current_win() == focused_win
+end
 
-  -- :checktime temporarily makes a background buffer current during BufReadPre.
-  if focused and buf == vim.api.nvim_get_current_buf() then
-    if private then
-      saved_clipboard = saved_clipboard or vim.o.clipboard
-      vim.o.clipboard = ""
-    elseif saved_clipboard then
-      vim.o.clipboard = saved_clipboard
-      saved_clipboard = nil
-    end
+local function set_clipboard(private)
+  if private then
+    saved_clipboard = saved_clipboard or vim.o.clipboard
+    vim.o.clipboard = ""
+  elseif saved_clipboard and not switching then
+    vim.o.clipboard = saved_clipboard
+    saved_clipboard = nil
   end
 end
+
+local function protect_file(buf)
+  local private = sensitive.refresh(buf)
+  -- :checktime and background renames can temporarily make another buffer current.
+  if buf == foreground or (switching and private and buf == api.nvim_get_current_buf()) then
+    set_clipboard(private)
+  end
+end
+
+-- A temporary window switch can return silently. Even a scheduled callback
+-- may run mid-command. Only resume sharing once the user has control again.
+local function confirm_focus()
+  local win, buf = api.nvim_get_current_win(), api.nvim_get_current_buf()
+  if switching or win ~= focused_win or buf ~= foreground then
+    switching = false
+    focused_win, foreground = win, buf
+    set_clipboard(sensitive.matches(api.nvim_buf_get_name(buf)))
+  end
+end
+
+autocmd("SafeState", { callback = confirm_focus })
+-- Typeahead can arrive before SafeState. Ignore :normal from plugins and read hooks.
+vim.on_key(function(_, typed)
+  if typed ~= "" then
+    confirm_focus()
+  end
+end, api.nvim_create_namespace("SensitiveClipboard"))
 
 -- Command-line buffers already exist at startup. BufReadPre alone is too late for swap.
-for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-  protect_file(buf, true)
+for _, buf in ipairs(api.nvim_list_bufs()) do
+  protect_file(buf)
 end
 
-autocmd({ "BufNew", "BufReadPre", "BufNewFile", "BufFilePost", "BufEnter" }, {
+-- :bdelete resets local options *after* BufDelete. Re-arm an unlisted buffer
+-- on entering its replacement, or on the next tick if it was already hidden.
+-- Unlike :edit, bufload() can reuse it without emitting BufAdd.
+local deleted = {}
+local function protect_unlisted()
+  for buf in pairs(deleted) do
+    deleted[buf] = nil
+    if api.nvim_buf_is_valid(buf) and not vim.bo[buf].buflisted and not api.nvim_buf_is_loaded(buf) then
+      sensitive.refresh(buf)
+    end
+  end
+end
+
+autocmd("BufDelete", {
   callback = function(event)
-    protect_file(event.buf, event.event == "BufEnter" or event.event == "BufFilePost")
+    if sensitive.matches(api.nvim_buf_get_name(event.buf)) then
+      deleted[event.buf] = true
+      vim.schedule(protect_unlisted)
+    end
+  end,
+})
+
+-- BufNew covers naming an unnamed buffer. BufAdd also covers reopening after :bdelete.
+autocmd({ "BufNew", "BufAdd", "BufReadPre", "BufNewFile", "BufFilePost", "BufEnter", "WinEnter" }, {
+  callback = function(event)
+    if event.event == "WinEnter" then
+      switching = true
+      focused_win = api.nvim_get_current_win()
+      foreground = event.buf
+    elseif event.event == "BufEnter" then
+      protect_unlisted()
+      if is_focused_window() then
+        foreground = event.buf
+      end
+    end
+    protect_file(event.buf)
   end,
 })
 
@@ -63,3 +118,5 @@ autocmd("BufEnter", {
 autocmd("BufReadPost", {
   command = [[silent! normal! g`"zv]],
 })
+
+return { is_focused_window = is_focused_window }

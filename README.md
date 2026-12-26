@@ -132,7 +132,9 @@ Options:
 
 ## Neovim
 
-- Use `Alt-f` to format with a single provider. Neovim prefers StyLua, Prettier or PHPCBF and falls back to a language server when available. EditorConfig controls whitespace on save.
+- Use `Alt-f` to format with one provider. Neovim prefers StyLua, Prettier or PHPCBF and falls back to a language server that supports formatting, even in unnamed buffers.
+- PHP formatting requires PHP CLI and PHPCBF. Intelephense formatting is disabled. Templates use LF internally and keep the buffer's line endings on write. EditorConfig controls whitespace on save.
+- Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in directory listing, it keeps handling `:edit` on directories even after the tree opens. On Neovim 0.12, nvim-tree handles directories once loaded. If you start in a directory, the first toggle uses it as the window's working directory.
 - Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help. LSP shortcuts such as `gh` and `gn` are buffer-local.
 - Xdebug listens on `127.0.0.1:9003` while debugging. For containers, set `NVIM_XDEBUG_HOST` to a specific host interface reachable from the container.
 
@@ -140,18 +142,24 @@ Options:
 
 Neovim uses Mason by default. To use a reviewed project's TypeScript, Prettier and PHPCBF executables and configuration, open its root and run `:TrustProject .`. Only one directory tree is selected per session. After switching, restart running TypeScript clients with `:lsp restart ts_ls` on Neovim 0.13, or start a new session with `NVIM_TRUSTED_PROJECT="$PWD" nvim`. Trust applies to tool selection. Tools and their imports run with your user permissions. Use `nvim --clean` to inspect unfamiliar projects.
 
-Translation sends text to Google on request. Use `<leader>th` or `<leader>tc` at the cursor and `<leader>tr` on a selection. Explicit plugin commands can enable automatic translation across buffers.
+Translation sends text to Google on request. Use `<leader>th` or `<leader>tc` at the cursor and `<leader>tr` on a selection. Moving to code or switching buffers dismisses a manual popup. Automatic hover stays off. Explicit plugin commands such as `:CommentTranslateToggle` can still enable immersive translation across buffers.
 
-Common secret filenames listed in `nvim/lua/sensitive.lua` opt out of write backups, automatic clipboard sharing and translation shortcuts. Swap, persistent undo and automatic Copilot attachment stay disabled for the life of a buffer that held such a file, even after a rename. Detection depends on filenames. Existing history is left intact.
+Common secret filenames listed in `nvim/lua/sensitive.lua` opt out of write backups, automatic clipboard sharing and translation shortcuts. Saving an unnamed buffer as `.env` stops automatic sharing immediately. When leaving a protected file for another window, sharing resumes on user input or when Neovim waits for input. Scripted yanks during the switch can stay local.
+
+Swap, persistent undo and automatic Copilot attachment stay disabled for the life of a buffer that held a sensitive file, even after a rename. A temporary buffer created only to exchange names during `:saveas` returns to its ordinary settings. Detection depends on filenames. Existing history and previously shared data are left intact.
 
 ### Verification
 
-Run `:checkhealth` in the terminal. From the repository root, run the privacy checks and the integration suite below. The integration suite requires the linked configuration, installed plugins and parsers, Mason tools, PHP CLI and the PHP debug adapter. It uses temporary fixtures and includes the project trust checks.
+Run `:checkhealth` in the terminal. From the repository root, review and stage the intended changes to `nvim/` and `logo.txt` before verifying. The verifier rejects unstaged or untracked inputs and runs the Git index in a temporary configuration, including on a clean checkout. It checks for test completion as well as a successful exit.
 
 ```sh
-nvim --headless -u NONE -i NONE -c 'luafile nvim/tests/privacy.lua'
-nvim --headless -i NONE -c 'luafile nvim/tests/smoke.lua'
+nvim -l nvim/tests/verify.lua --core
+nvim -l nvim/tests/verify.lua
 ```
+
+The offline `--core` check needs Git and Neovim 0.12 or newer. It checks Lua syntax, literal imports under `settings.*` and `dap.*`, required test files, initialization before plugin loading, LSP selection and privacy with a simulated clipboard. GitHub Actions runs this check on Neovim 0.12.0 for changes to the configuration.
+
+The full command also starts Neovim with the locked plugins and runs `smoke.lua` for manual translation, PHP formatting and project trust. A second process runs `directory.lua` with a directory as its startup argument. It requires the matching local lazy.nvim plugin checkouts, installed Tree-sitter parsers, Mason tools, PHP CLI, Node.js and the PHP debug adapter. It exports the pinned plugin sources, reuses installed tools and simulates translation responses. It exercises the local toolchain, so run it only on a checkout you trust. See the [regression checks](nvim/tests/README.md) for the operations covered.
 
 ## Repository Layout
 

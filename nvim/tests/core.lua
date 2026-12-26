@@ -1,0 +1,78 @@
+-- The offline check exercises the config up to the plugin manager boundary.
+local function check_deferred_modules(config)
+  -- The bundled Lua parser sees literal imports in lazy callbacks and ignores comments.
+  local imports = vim.treesitter.query.parse(
+    "lua",
+    [[
+    (function_call
+      name: (identifier) @fn
+      arguments: (arguments (string content: (string_content) @module))
+      (#eq? @fn "require"))
+  ]]
+  )
+  for _, path in ipairs(vim.fn.globpath(config, "lua/**/*.lua", false, true)) do
+    local code = table.concat(vim.fn.readfile(path), "\n")
+    local root = vim.treesitter.get_string_parser(code, "lua"):parse()[1]:root()
+    for id, node in imports:iter_captures(root, code) do
+      if imports.captures[id] == "module" then
+        local name = vim.treesitter.get_node_text(node, code)
+        if name:match("^settings%.") or name:match("^dap%.") then
+          local file = vim.fs.joinpath(config, "lua", (name:gsub("%.", "/")))
+          assert(
+            vim.fn.filereadable(file .. ".lua") == 1 or vim.fn.filereadable(file .. "/init.lua") == 1,
+            path .. " requires missing module " .. name
+          )
+        end
+      end
+    end
+  end
+end
+
+local function run()
+  local config = vim.fn.stdpath("config")
+  vim.opt.runtimepath:prepend(config)
+  check_deferred_modules(config)
+  for _, path in ipairs({
+    "lua/lazy_nvim.lua",
+    "tests/directory.lua",
+    "tests/smoke.lua",
+    "tests/trust.lua",
+    "tests/translation.lua",
+    "tests/php.lua",
+  }) do
+    assert(loadfile(vim.fs.joinpath(config, path)))
+  end
+  package.loaded.lazy_nvim = true
+  dofile(vim.fs.joinpath(config, "init.lua"))
+  package.loaded["mason.settings"] = { current = { install_root_dir = vim.fn.stdpath("data") .. "/mason" } }
+  local tools = require("settings.project-tools")
+  assert(not tools.trusted(config), "Project tools should require opt-in")
+
+  -- Before any plugin loads, two LSPs in either order must still get a single request.
+  local a, b = { id = 1, name = "one" }, { id = 2, name = "two" }
+  local buf = vim.api.nvim_get_current_buf()
+  local get_clients, format = vim.lsp.get_clients, vim.lsp.buf.format
+  for _, clients in ipairs({ { a, b }, { b, a } }) do
+    local requests = {}
+    vim.lsp.get_clients = function(filter)
+      assert(filter.bufnr == buf and filter.method == "textDocument/formatting")
+      return clients
+    end
+    vim.lsp.buf.format = function(opts)
+      assert(opts.bufnr == buf)
+      table.insert(requests, opts.id)
+    end
+    vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
+    assert(vim.deep_equal(requests, { a.id }), "Alt-f must select one stable LSP without none-ls")
+  end
+  vim.lsp.get_clients, vim.lsp.buf.format = get_clients, format
+  assert(vim.v.errmsg == "", vim.v.errmsg)
+end
+
+local ok, err = xpcall(run, debug.traceback)
+if not ok then
+  print(err)
+  vim.cmd("cquit!")
+end
+print("Neovim core tests passed")
+vim.cmd("qa!")

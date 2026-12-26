@@ -45,4 +45,32 @@ function M.protected(buf)
   return vim.b[buf].sensitive_history or M.matches(vim.api.nvim_buf_get_name(buf))
 end
 
+-- Apply buffer-lifetime protections and return whether the current name is sensitive.
+function M.refresh(buf)
+  local private = M.matches(vim.api.nvim_buf_get_name(buf))
+  local b, bo = vim.b[buf], vim.bo[buf]
+  if private or b.sensitive_history then
+    if vim.api.nvim_buf_is_loaded(buf) then
+      -- :file and :saveas retain undo history, including deleted lines.
+      b.sensitive_history = true
+      b.sensitive_options = nil
+    elseif not b.sensitive_history and not b.sensitive_options then
+      -- Guard before swap opens. :saveas may give this unloaded buffer the old, ordinary name.
+      -- Enter its context to initialize local options for secondary command-line files.
+      b.sensitive_options = vim.api.nvim_buf_call(buf, function()
+        return { swapfile = bo.swapfile, undofile = bo.undofile }
+      end)
+    end
+    bo.swapfile, bo.undofile = false, false
+    for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf, name = "copilot" })) do
+      vim.lsp.buf_detach_client(buf, client.id)
+    end
+  elseif b.sensitive_options then
+    local saved = b.sensitive_options
+    bo.swapfile, bo.undofile = saved.swapfile, saved.undofile
+    b.sensitive_options = nil
+  end
+  return private
+end
+
 return M

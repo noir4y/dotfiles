@@ -25,6 +25,22 @@ local function expect_notification(input, pattern)
   assert(received, "Missing notification: " .. pattern)
 end
 
+local function check_format(provider, expected)
+  local requests = {}
+  local id = api.nvim_create_autocmd("LspRequest", {
+    callback = function(event)
+      local request = event.data.request
+      if request.type == "pending" and request.method == "textDocument/formatting" then
+        table.insert(requests, vim.lsp.get_client_by_id(event.data.client_id).name)
+      end
+    end,
+  })
+  keys("<A-f>")
+  api.nvim_del_autocmd(id)
+  assert(vim.deep_equal(requests, { provider }), "Expected only " .. provider .. ", got " .. vim.inspect(requests))
+  assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), expected), "Unexpected edits from " .. provider)
+end
+
 local function check_language(file, source, server, expected)
   vim.fn.writefile(source, file)
   vim.cmd.edit(file)
@@ -39,28 +55,72 @@ local function check_language(file, source, server, expected)
   )
   assert(vim.bo.omnifunc ~= "lsp#complete" and vim.bo.omnifunc ~= "")
   assert(vim.fn.maparg("gh", "n") ~= "")
+  check_format("null-ls", expected)
+end
 
-  local requests = {}
-  local id = api.nvim_create_autocmd("LspRequest", {
-    callback = function(event)
-      local request = event.data.request
-      if request.type == "pending" and request.method == "textDocument/formatting" then
-        table.insert(requests, vim.lsp.get_client_by_id(event.data.client_id).name)
-      end
-    end,
-  })
-  keys("<A-f>")
-  api.nvim_del_autocmd(id)
-  assert(vim.deep_equal(requests, { "null-ls" }), "Unexpected formatting requests " .. vim.inspect(requests))
-  assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), expected), "Unexpected formatting for " .. file)
+local function check_tree()
+  local secret, cwd = api.nvim_get_current_buf(), vim.fn.getcwd()
+  local directory = vim.fn.tempname()
+  assert(vim.fn.mkdir(directory, "p") == 1)
+  vim.fn.writefile({ "example" }, vim.fs.joinpath(directory, "unique-target.txt"))
+  local builtin = vim.fn.exists("#nvim.dir#BufEnter") == 1
+  if builtin then
+    vim.cmd.edit(directory)
+    assert(vim.bo.filetype == "directory" and vim.bo.readonly)
+    api.nvim_set_current_buf(secret)
+  end
+  -- Exercise the actual lazy command before requiring any tree module.
+  assert(not package.loaded["nvim-tree"])
+  vim.cmd.NvimTreeToggle()
+  local tree = require("nvim-tree.api").tree
+  assert(tree.is_visible() and vim.bo.filetype == "NvimTree")
+  vim.cmd.NvimTreeToggle()
+  assert(not tree.is_visible() and api.nvim_get_current_buf() == secret)
+  tree.toggle({ focus = false })
+  assert(tree.is_visible() and api.nvim_get_current_buf() == secret and vim.o.clipboard == "")
+  tree.close()
+  assert(api.nvim_get_current_buf() == secret and vim.o.clipboard == "")
+  assert(vim.v.errmsg == "", vim.v.errmsg)
+  -- Reopening an existing directory must not let two plugins claim its buffer.
+  vim.cmd.edit(directory)
+  if builtin then
+    assert(vim.bo.filetype == "directory" and vim.bo.readonly and not tree.is_visible())
+  else
+    assert(vim.bo.filetype == "NvimTree" and tree.is_visible())
+    assert(tree.get_nodes().absolute_path == vim.uv.fs_realpath(directory), "Stale file tree root")
+  end
+  local listing = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  assert(listing:find("unique-target.txt", 1, true), "Opened the wrong directory")
+  if not builtin then
+    tree.close()
+    vim.cmd.cd(cwd)
+  end
+  api.nvim_set_current_buf(secret)
+  assert(vim.o.clipboard == "" and vim.v.errmsg == "", vim.v.errmsg)
 end
 
 local function run()
+  assert(vim.v.errmsg == "", vim.v.errmsg)
+  local init = vim.fs.joinpath(tests, "..", "init.lua")
+  assert(vim.uv.fs_realpath(vim.env.MYVIMRC or "") == vim.uv.fs_realpath(init), "Wrong init.lua for this suite")
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
   vim.cmd.cd(dir)
   expect_notification("<A-f>", "No formatter available")
   assert(not package.loaded["settings.null-ls"], "Formatting an empty buffer loaded none-ls")
+  -- FileType can start an LSP before BufReadPre or BufNewFile loads none-ls.
+  vim.cmd.enew()
+  vim.cmd.setfiletype("lua")
+  api.nvim_buf_set_lines(0, 0, -1, false, { "local x=1", "return x" })
+  assert(
+    vim.wait(10000, function()
+      return #vim.lsp.get_clients({ bufnr = 0, name = "lua_ls", method = "textDocument/formatting" }) > 0
+    end),
+    "Missing LuaLS formatting for the unnamed buffer"
+  )
+  check_format("lua_ls", { "local x = 1", "return x" })
+  assert(not package.loaded["null-ls"], "LSP formatting forced none-ls to load")
+  vim.cmd("bwipeout!")
   vim.fn.writefile({ "root = true", "[*]", "indent_size = 4", "trim_trailing_whitespace = false" }, ".editorconfig")
   vim.fn.writefile({ "one", "two  ", "three" }, "test.md")
   vim.cmd.edit("empty.txt")
@@ -91,10 +151,13 @@ local function run()
   local should_attach = require("lazy.core.config").plugins["copilot.lua"].opts.should_attach
   assert(not should_attach(0))
   expect_notification("<Space>th", "Translation disabled for sensitive files")
+  check_tree()
   vim.cmd.file("renamed.txt")
   assert(not should_attach(0), "A renamed sensitive buffer could attach to Copilot")
   vim.cmd.edit("test.html")
+  keys("<Esc>")
   assert(vim.o.clipboard == "unnamedplus" and vim.bo.undofile and should_attach(0))
+  dofile(vim.fs.joinpath(tests, "translation.lua"))
   keys("i<div><Esc>")
   assert(api.nvim_get_current_line() == "<div></div>")
   keys("<F9>")
@@ -123,8 +186,18 @@ local function run()
   vim.lsp.buf_detach_client(0, ts.id)
   assert(vim.fn.maparg("gn", "n") == "" and vim.fn.maparg("gh", "n") == "")
   check_language("test.lua", { "local x=2", "return x" }, "lua_ls", { "local x = 2", "return x" })
-  vim.fn.writefile({ '<ruleset name="Test"><rule ref="PSR12"/></ruleset>' }, "phpcs.xml")
+  require("null-ls").disable("stylua")
+  api.nvim_buf_set_lines(0, 0, 1, false, { "local x=3" })
+  check_format("lua_ls", { "local x = 3", "return x" })
+  require("null-ls").enable("stylua")
+  -- An enabled source with a missing executable must also yield to the LSP.
   local tools = require("settings.project-tools")
+  local mason = tools.mason
+  tools.mason = vim.fn.tempname()
+  api.nvim_buf_set_lines(0, 0, 1, false, { "local x=4" })
+  check_format("lua_ls", { "local x = 4", "return x" })
+  tools.mason = mason
+  vim.fn.writefile({ '<ruleset name="Test"><rule ref="PSR12"/></ruleset>' }, "phpcs.xml")
   local path = vim.fs.joinpath(dir, "test.php")
   assert(not tools.find(path, "phpcs.xml"), "Project was trusted by default")
   vim.cmd("TrustProject .")
@@ -132,6 +205,7 @@ local function run()
   -- A non-fixable long line must not discard the other PSR12 fixes.
   local long = 'echo "' .. string.rep("x", 130) .. '";'
   check_language("test.php", { "<?php", long }, "intelephense", { "<?php", "", long })
+  dofile(vim.fs.joinpath(tests, "php.lua"))
 
   -- A diagnostic on stdout must not replace the buffer, even with a zero exit status.
   vim.fn.mkdir("vendor/bin", "p")
