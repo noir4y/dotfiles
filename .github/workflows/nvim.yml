@@ -1,0 +1,29 @@
+name: Neovim
+
+on:
+  pull_request:
+    paths: ['nvim/**', 'logo.txt', '.github/workflows/nvim.yml']
+  push:
+    paths: ['nvim/**', 'logo.txt', '.github/workflows/nvim.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install the minimum supported Neovim release
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --proto '=https' --output nvim.tar.gz \
+            https://github.com/neovim/neovim/releases/download/v0.12.0/nvim-linux-x86_64.tar.gz
+          echo '160b69125defb16e60b283b69be112fd4850d67ac8f9a752328c20ad43ec34af  nvim.tar.gz' | sha256sum --check
+          tar -xzf nvim.tar.gz
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+      - name: Verify indexed files and run offline regressions
+        run: nvim -l nvim/tests/verify.lua --core

@@ -37,9 +37,6 @@ local options = {
 
   -- Log
   backup = false,
-  backupskip = { "/tmp/*", "/private/tmp/*" },
-  writebackup = false,
-  swapfile = false,
   undofile = true,
   updatetime = 300,
   history = 5000,
@@ -49,10 +46,8 @@ local options = {
   clipboard = "unnamedplus",
   backspace = { "indent", "eol", "start" },
   hidden = true,
-  fileformats = "unix",
   mouse = "a",
   winblend = 5,
-  omnifunc = "lsp#complete",
 
   -- whichwrap = "b,s,h,l,[,],<,>,~",
   -- relativenumber = false,
@@ -67,6 +62,7 @@ local options = {
 }
 
 vim.opt.shortmess:append("c")
+vim.opt.backupskip:append(require("sensitive").patterns)
 -- vim.opt.iskeyword:append{'-'}
 
 for k, v in pairs(options) do

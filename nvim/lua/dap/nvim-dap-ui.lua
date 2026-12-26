@@ -52,15 +52,15 @@ dapui.setup({
     max_value_lines = 100,
   },
 })
--- If debugging is turned on or off, the debugging interface is automatically turned on or off
+
 dap.listeners.after.event_initialized["dapui_config"] = function()
   dapui.open()
 end
-dap.listeners.before.event_terminated["dapui_config"] = function()
-  dapui.close()
-  dap.repl.close()
-end
-dap.listeners.before.event_exited["dapui_config"] = function()
-  dapui.close()
-  dap.repl.close()
+
+-- Stopping a PHP listener before Xdebug connects can skip the exit events.
+dap.listeners.on_session["dapui_config"] = function(_, current)
+  if not current then
+    dapui.close()
+    dap.repl.close()
+  end
 end
