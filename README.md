@@ -29,7 +29,9 @@ dashboard preview source: ./logo.txt
 
 - [git](https://git-scm.com/)
 - [iTerm2](https://iterm2.com/) (manual install)
-- [neovim](https://neovim.io/)
+- [neovim](https://neovim.io/) 0.12 or newer
+- [Tree-sitter CLI](https://github.com/tree-sitter/tree-sitter) 0.26.1 or newer, a C compiler, curl and tar for parser installation
+- [fd](https://github.com/sharkdp/fd) for file search
 - [Node.js](https://nodejs.org/) (`nvim-dap` php adapter / `copilot.lua`)
 - [oh-my-zsh](https://ohmyz.sh/)
 - [ripgrep](https://github.com/BurntSushi/ripgrep) (`fzf-lua` `live_grep`)
@@ -46,6 +48,7 @@ dashboard preview source: ./logo.txt
 
 ### Optional (Neovim Feature Dependencies)
 
+- PHP CLI for PHPCBF and Xdebug for PHP debugging
 - [terminaltexteffects (tte)](https://github.com/ChrisBuilds/terminaltexteffects) (`dashboard.nvim` preview)
 
 ## Install
@@ -64,7 +67,7 @@ To install required dependencies at the same time (macOS + Homebrew):
 ./install.sh --deps
 ```
 
-Packages installed with `--deps`: `git`, `neovim`, `herdr`, `zsh`, `ripgrep`, `node`, `fzf`, `lazygit`, `delta`
+Packages installed with `--deps`: `git`, `neovim`, `herdr`, `zsh`, `ripgrep`, `fd`, `tree-sitter-cli`, `node`, `fzf`, `lazygit`, `delta`
 (`iTerm2` is required but must be installed manually)
 
 To include optional dependencies as well:
@@ -113,7 +116,7 @@ Options:
 1. Import `~/dotfiles/iterm.json` in iTerm2 (`Settings > Profiles > Other Actions... > Import JSON Profiles...`).
 2. (Optional) Install `terminaltexteffects (tte)` if you want animated dashboard logo output.
 3. Launch `nvim` to trigger automatic plugin installation.
-4. Open `:Mason` and verify the language servers / formatters you need.
+4. Open a source file and let Mason and Tree-sitter finish installing tools and parsers. Run `:MasonInstall php-debug-adapter` for PHP debugging. Restart Neovim after the initial installation.
 5. Start `herdr` and confirm keybindings.
 6. Launch `lazygit` and check `delta` integration output.
 
@@ -126,6 +129,29 @@ Options:
 - File tree toggle: `<leader>ft`
 - Window resize mode: `<leader>w`
 - DAP: `<F1>`..`<F5>`, `<F9>`, `<F10>`
+
+## Neovim
+
+- Use `Alt-f` to format with a single provider. Neovim prefers StyLua, Prettier or PHPCBF and falls back to a language server when available. EditorConfig controls whitespace on save.
+- Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help. LSP shortcuts such as `gh` and `gn` are buffer-local.
+- Xdebug listens on `127.0.0.1:9003` while debugging. For containers, set `NVIM_XDEBUG_HOST` to a specific host interface reachable from the container.
+
+### Project tools and privacy
+
+Neovim uses Mason by default. To use a reviewed project's TypeScript, Prettier and PHPCBF executables and configuration, open its root and run `:TrustProject .`. Only one directory tree is selected per session. After switching, restart running TypeScript clients with `:lsp restart ts_ls` on Neovim 0.13, or start a new session with `NVIM_TRUSTED_PROJECT="$PWD" nvim`. Trust applies to tool selection. Tools and their imports run with your user permissions. Use `nvim --clean` to inspect unfamiliar projects.
+
+Translation sends text to Google on request. Use `<leader>th` or `<leader>tc` at the cursor and `<leader>tr` on a selection. Explicit plugin commands can enable automatic translation across buffers.
+
+Common secret filenames listed in `nvim/lua/sensitive.lua` opt out of write backups, automatic clipboard sharing and translation shortcuts. Swap, persistent undo and automatic Copilot attachment stay disabled for the life of a buffer that held such a file, even after a rename. Detection depends on filenames. Existing history is left intact.
+
+### Verification
+
+Run `:checkhealth` in the terminal. From the repository root, run the privacy checks and the integration suite below. The integration suite requires the linked configuration, installed plugins and parsers, Mason tools, PHP CLI and the PHP debug adapter. It uses temporary fixtures and includes the project trust checks.
+
+```sh
+nvim --headless -u NONE -i NONE -c 'luafile nvim/tests/privacy.lua'
+nvim --headless -i NONE -c 'luafile nvim/tests/smoke.lua'
+```
 
 ## Repository Layout
 

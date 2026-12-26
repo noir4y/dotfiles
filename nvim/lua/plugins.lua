@@ -21,10 +21,17 @@ return {
   -- Syntax Highlighting
   {
     "nvim-treesitter/nvim-treesitter",
-    event = { "BufRead", "BufNewFile" },
+    branch = "main",
+    lazy = false,
+    build = ":TSUpdate",
     config = function()
       require("settings.treesitter")
     end,
+  },
+  {
+    "windwp/nvim-ts-autotag",
+    lazy = false,
+    opts = {},
   },
 
   -- Indent Line
@@ -107,17 +114,19 @@ return {
     end,
   },
 
-  -- Comment Out
-  {
-    "tpope/vim-commentary",
-    keys = { "gcc", "V" },
-  },
-
   -- LSP
   {
     "williamboman/mason.nvim",
     version = "^1.0.0",
-    cmd = "Mason",
+    lazy = false,
+    opts = {
+      -- The dotfiles' zshrc may already have prepended Mason.
+      PATH = vim.startswith(vim.env.PATH, vim.fn.stdpath("data") .. "/mason/bin:") and "skip" or "prepend",
+      ui = {
+        check_outdated_packages_on_open = false,
+        border = "single",
+      },
+    },
   },
 
   {
@@ -125,7 +134,9 @@ return {
     version = "^1.0.0",
     event = { "VimEnter" },
     dependencies = {
+      "williamboman/mason.nvim",
       "neovim/nvim-lspconfig",
+      "hrsh7th/cmp-nvim-lsp",
     },
     config = function()
       require("settings.mason-lspconfig")
@@ -138,7 +149,6 @@ return {
     dependencies = {
       "hrsh7th/cmp-nvim-lsp",
       "hrsh7th/cmp-buffer",
-      "hrsh7th/cmp-vsnip",
       "hrsh7th/cmp-path",
       "hrsh7th/cmp-calc",
       "hrsh7th/cmp-cmdline",
@@ -153,7 +163,7 @@ return {
     event = { "BufReadPre", "BufNewFile" },
     dependencies = {
       "williamboman/mason.nvim",
-      "nvimtools/none-ls.nvim",
+      { "nvimtools/none-ls.nvim", dependencies = { "nvim-lua/plenary.nvim" } },
     },
     config = function()
       require("settings.null-ls")
@@ -163,32 +173,20 @@ return {
   -- DAP
   {
     "mfussenegger/nvim-dap",
-    keys = { "<F5>" },
+    keys = { "<F1>", "<F2>", "<F3>", "<F4>", "<F5>", "<F9>", "<F10>" },
+    dependencies = {
+      { "theHamsta/nvim-dap-virtual-text", opts = {} },
+      {
+        "rcarriga/nvim-dap-ui",
+        dependencies = { "nvim-neotest/nvim-nio" },
+        config = function()
+          require("dap.nvim-dap-ui")
+        end,
+      },
+    },
     config = function()
       require("dap.nvim-dap")
     end,
-  },
-
-  {
-    "theHamsta/nvim-dap-virtual-text",
-    keys = { "<F5>" },
-    config = function()
-      require("nvim-dap-virtual-text").setup()
-    end,
-  },
-
-  {
-    "rcarriga/nvim-dap-ui",
-    keys = { "<F5>" },
-    dependencies = { "nvim-neotest/nvim-nio" },
-    config = function()
-      require("dap.nvim-dap-ui")
-    end,
-  },
-
-  {
-    "nvim-telescope/telescope-dap.nvim",
-    keys = { "<F5>" },
   },
 
   -- Coding Agent
@@ -198,6 +196,9 @@ return {
     opts = {
       suggestion = { enabled = true },
       panel = { enabled = false },
+      should_attach = function(bufnr)
+        return vim.bo[bufnr].buflisted and vim.bo[bufnr].buftype == "" and not require("sensitive").protected(bufnr)
+      end,
     },
   },
 }

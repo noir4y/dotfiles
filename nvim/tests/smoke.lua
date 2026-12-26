@@ -1,0 +1,162 @@
+-- Run at startup in a dedicated process. This test edits only temporary files.
+local api = vim.api
+local tests = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
+assert(
+  vim.v.vim_did_enter == 0 and vim.fn.argc() == 0 and #api.nvim_list_uis() == 0,
+  "Run with nvim --headless -i NONE -c 'luafile tests/smoke.lua'"
+)
+
+local function keys(input)
+  api.nvim_feedkeys(vim.keycode(input), "xt", false)
+end
+
+local function expect_notification(input, pattern)
+  local notify, received = vim.notify, false
+  vim.notify = function(message, ...)
+    if type(message) == "string" and message:find(pattern, 1, true) then
+      received = true
+    else
+      notify(message, ...)
+    end
+  end
+  local ok, err = pcall(keys, input)
+  vim.notify = notify
+  assert(ok, err)
+  assert(received, "Missing notification: " .. pattern)
+end
+
+local function check_language(file, source, server, expected)
+  vim.fn.writefile(source, file)
+  vim.cmd.edit(file)
+  assert(vim.treesitter.highlighter.active[api.nvim_get_current_buf()], file .. " has no highlighter")
+  assert(vim.bo.indentexpr:find("nvim%-treesitter"), file .. " has no Tree-sitter indentation")
+  assert(
+    vim.wait(10000, function()
+      return #vim.lsp.get_clients({ bufnr = 0, name = server, method = "textDocument/hover" }) > 0
+        and #vim.lsp.get_clients({ bufnr = 0, name = "null-ls", method = "textDocument/formatting" }) > 0
+    end),
+    "Missing LSP or formatter for " .. file
+  )
+  assert(vim.bo.omnifunc ~= "lsp#complete" and vim.bo.omnifunc ~= "")
+  assert(vim.fn.maparg("gh", "n") ~= "")
+
+  local requests = {}
+  local id = api.nvim_create_autocmd("LspRequest", {
+    callback = function(event)
+      local request = event.data.request
+      if request.type == "pending" and request.method == "textDocument/formatting" then
+        table.insert(requests, vim.lsp.get_client_by_id(event.data.client_id).name)
+      end
+    end,
+  })
+  keys("<A-f>")
+  api.nvim_del_autocmd(id)
+  assert(vim.deep_equal(requests, { "null-ls" }), "Unexpected formatting requests " .. vim.inspect(requests))
+  assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), expected), "Unexpected formatting for " .. file)
+end
+
+local function run()
+  local dir = vim.fn.tempname()
+  vim.fn.mkdir(dir, "p")
+  vim.cmd.cd(dir)
+  expect_notification("<A-f>", "No formatter available")
+  assert(not package.loaded["settings.null-ls"], "Formatting an empty buffer loaded none-ls")
+  vim.fn.writefile({ "root = true", "[*]", "indent_size = 4", "trim_trailing_whitespace = false" }, ".editorconfig")
+  vim.fn.writefile({ "one", "two  ", "three" }, "test.md")
+  vim.cmd.edit("empty.txt")
+  vim.cmd.Dashboard()
+  assert(vim.wait(1000, function()
+    return vim.bo.filetype == "dashboard"
+  end))
+  vim.cmd("doautocmd VimResized")
+  vim.cmd.edit("empty.txt")
+  assert(vim.bo.filetype == "text")
+  vim.cmd.edit("test.md")
+  for _, buf in ipairs(api.nvim_list_bufs()) do
+    assert(vim.bo[buf].filetype ~= "dashboardpreview", "Leaked dashboard preview")
+  end
+  assert(vim.bo.swapfile and vim.bo.undofile and vim.o.writebackup)
+  assert(vim.fn.maparg("gn", "n") == "")
+  api.nvim_win_set_cursor(0, { 1, 0 })
+  vim.cmd("silent write")
+  assert(vim.fn.readfile("test.md")[2] == "two  " and vim.fn.line(".") == 1)
+  vim.fn.writefile({ "one\r", "two\r", "" }, "test.txt", "b")
+  vim.cmd.edit("test.txt")
+  assert(vim.bo.fileformat == "dos" and vim.bo.shiftwidth == 4)
+  api.nvim_buf_set_lines(0, 1, 1, false, { "added" })
+  vim.cmd("silent write")
+  assert(vim.fn.readfile("test.txt", "b")[2] == "added\r")
+  vim.cmd.edit(".env.test")
+  assert(not vim.bo.swapfile and not vim.bo.undofile and vim.o.clipboard == "")
+  local should_attach = require("lazy.core.config").plugins["copilot.lua"].opts.should_attach
+  assert(not should_attach(0))
+  expect_notification("<Space>th", "Translation disabled for sensitive files")
+  vim.cmd.file("renamed.txt")
+  assert(not should_attach(0), "A renamed sensitive buffer could attach to Copilot")
+  vim.cmd.edit("test.html")
+  assert(vim.o.clipboard == "unnamedplus" and vim.bo.undofile and should_attach(0))
+  keys("i<div><Esc>")
+  assert(api.nvim_get_current_line() == "<div></div>")
+  keys("<F9>")
+  assert(#api.nvim_list_wins() > 1, "F9 did not open DAP UI")
+  keys("<F9>")
+  assert(#api.nvim_list_wins() == 1)
+  assert(vim.fn.executable(require("dap").adapters.php.command) == 1)
+  local host = vim.env.NVIM_XDEBUG_HOST
+  for _, config in ipairs(require("dap").configurations.php) do
+    assert(config.hostname == (host and host ~= "" and host or "127.0.0.1") and config.port == 9003)
+  end
+
+  for _, name in ipairs({ "package-lock.json", "package.json", "composer.json", ".luarc.json" }) do
+    vim.fn.writefile({ "{}" }, name)
+  end
+  -- Before opt-in, neither opening TypeScript nor formatting it should use project binaries.
+  vim.fn.mkdir("node_modules/.bin", "p")
+  for _, bin in ipairs({ "typescript-language-server", "prettier" }) do
+    local file = "node_modules/.bin/" .. bin
+    vim.fn.writefile({ "#!/bin/sh", "exit 1" }, file)
+    assert(vim.fn.setfperm(file, "rwx------") == 1)
+  end
+  check_language("test.ts", { 'const x: string="hi"' }, "ts_ls", { "const x: string = 'hi';" })
+  local ts = vim.lsp.get_clients({ bufnr = 0, name = "ts_ls" })[1]
+  assert(vim.fn.maparg("gn", "n") ~= "")
+  vim.lsp.buf_detach_client(0, ts.id)
+  assert(vim.fn.maparg("gn", "n") == "" and vim.fn.maparg("gh", "n") == "")
+  check_language("test.lua", { "local x=2", "return x" }, "lua_ls", { "local x = 2", "return x" })
+  vim.fn.writefile({ '<ruleset name="Test"><rule ref="PSR12"/></ruleset>' }, "phpcs.xml")
+  local tools = require("settings.project-tools")
+  local path = vim.fs.joinpath(dir, "test.php")
+  assert(not tools.find(path, "phpcs.xml"), "Project was trusted by default")
+  vim.cmd("TrustProject .")
+  assert(tools.find(path, "phpcs.xml"))
+  -- A non-fixable long line must not discard the other PSR12 fixes.
+  local long = 'echo "' .. string.rep("x", 130) .. '";'
+  check_language("test.php", { "<?php", long }, "intelephense", { "<?php", "", long })
+
+  -- A diagnostic on stdout must not replace the buffer, even with a zero exit status.
+  vim.fn.mkdir("vendor/bin", "p")
+  local bin = "vendor/bin/phpcbf"
+  vim.fn.writefile({ "#!/bin/sh", "cat >/dev/null", 'echo "ERROR: failed near <?php"' }, bin)
+  assert(vim.fn.setfperm(bin, "rwx------") == 1)
+  api.nvim_buf_set_lines(0, 0, -1, false, { "<p><?= 1+2 ?></p>" })
+  expect_notification("<A-f>", "PHPCBF failed")
+  assert(api.nvim_get_current_line() == "<p><?= 1+2 ?></p>")
+  vim.fn.writefile({ "#!/bin/sh", "sed 's/1+2/1 + 2/'", "exit 1" }, bin)
+  keys("<A-f>")
+  assert(api.nvim_get_current_line() == "<p><?= 1 + 2 ?></p>")
+  dofile(vim.fs.joinpath(tests, "trust.lua"))
+  assert(vim.v.errmsg == "", vim.v.errmsg)
+  print("Neovim smoke tests passed")
+end
+
+api.nvim_create_autocmd("VimEnter", {
+  once = true,
+  callback = vim.schedule_wrap(function()
+    local ok, err = xpcall(run, debug.traceback)
+    if not ok then
+      print(err)
+      vim.cmd("cquit!")
+    end
+    vim.cmd("qa!")
+  end),
+})

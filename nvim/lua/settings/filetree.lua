@@ -1,18 +1,9 @@
--- disable netrw at the very start of your init.lua
-vim.g.loaded_netrw = 1
-vim.g.loaded_netrwPlugin = 1
-
--- optionally enable 24-bit colour
-vim.opt.termguicolors = true
-
--- showing the tree of my current buffer from where i open up nvim-tree
-vim.g.nvim_tree_respect_buf_cwd = 1
-
 require("nvim-tree").setup({
-  sort_by = "extension",
+  respect_buf_cwd = true,
+  sort = { sorter = "extension" },
   update_focused_file = {
     enable = true,
-    update_cwd = true,
+    update_root = { enable = true },
   },
   view = {
     width = "20%",
@@ -21,7 +12,7 @@ require("nvim-tree").setup({
   },
 
   renderer = {
-    highlight_git = true,
+    highlight_git = "name",
     highlight_opened_files = "name",
     icons = {
       glyphs = {
@@ -38,9 +29,8 @@ require("nvim-tree").setup({
     },
   },
 
-  git = {
-    enable = true,
-    ignore = false,
+  filters = {
+    git_ignored = false,
   },
 
   actions = {

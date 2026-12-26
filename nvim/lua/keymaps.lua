@@ -32,13 +32,54 @@ else
   map("n", "<leader>k", "<C-w>k", opt)
   map("n", "<leader>l", "<C-w>l", opt)
 
-  -- LSP
-  map("n", "gh", "<cmd>lua vim.lsp.buf.hover()<CR>", opt)
-  map("n", "<A-f>", "<cmd>lua vim.lsp.buf.format()<CR>", opt)
-  map("n", "<C-]>", "<cmd>lua vim.lsp.buf.definition()<CR>", opt)
-  map("n", "gn", "<cmd>lua vim.lsp.buf.rename()<CR>", opt)
-  map("n", "ga", "<cmd>lua vim.lsp.buf.code_action()<CR>", opt)
-  map("n", "ge", "<cmd>lua vim.diagnostic.open_float()<CR>", opt)
+  -- Private callbacks let us remove only our own bindings on detach.
+  local function binding(action, method)
+    return {
+      method = method and "textDocument/" .. method,
+      callback = function()
+        action()
+      end,
+    }
+  end
+  local lsp_keys = {
+    gh = binding(vim.lsp.buf.hover, "hover"),
+    ["<C-]>"] = binding(vim.lsp.buf.definition, "definition"),
+    gn = binding(vim.lsp.buf.rename, "rename"),
+    ga = binding(vim.lsp.buf.code_action, "codeAction"),
+    ge = binding(vim.diagnostic.open_float),
+  }
+  vim.api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, {
+    callback = function(event)
+      -- LspDetach fires while the departing client is still attached.
+      local clients = vim.tbl_filter(function(client)
+        return client.name ~= "null-ls"
+          and client.name ~= "copilot"
+          and not (event.event == "LspDetach" and client.id == event.data.client_id)
+      end, vim.lsp.get_clients({ bufnr = event.buf }))
+      local current = {}
+      for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(event.buf, "n")) do
+        current[mapping.lhs] = mapping
+      end
+      for key, spec in pairs(lsp_keys) do
+        local available = vim.iter(clients):any(function(client)
+          return not spec.method or client:supports_method(spec.method, event.buf)
+        end)
+        if available and not current[key] then
+          map("n", key, spec.callback, { buffer = event.buf, silent = true })
+        elseif not available and current[key] and current[key].callback == spec.callback then
+          vim.keymap.del("n", key, { buffer = event.buf })
+        end
+      end
+    end,
+  })
+  map("n", "<A-f>", function()
+    -- The plugin loads this module on BufReadPre or BufNewFile.
+    local provider = package.loaded["settings.null-ls"]
+    if type(provider) == "table" then
+      return provider.format()
+    end
+    vim.notify("No formatter available for this buffer", vim.log.levels.WARN)
+  end, opt)
 
   -- fzf
   vim.cmd([[

@@ -91,6 +91,8 @@ install_deps_with_brew() {
     herdr
     zsh
     ripgrep
+    fd
+    tree-sitter-cli
     node
     fzf
     lazygit

@@ -8,11 +8,10 @@ require("gitsigns").setup({
     untracked = { text = "┆" },
   },
   signcolumn = true, -- Toggle with `:Gitsigns toggle_signs`
-  numhl = false,    -- Toggle with `:Gitsigns toggle_numhl`
-  linehl = false,   -- Toggle with `:Gitsigns toggle_linehl`
+  numhl = false, -- Toggle with `:Gitsigns toggle_numhl`
+  linehl = false, -- Toggle with `:Gitsigns toggle_linehl`
   word_diff = false, -- Toggle with `:Gitsigns toggle_word_diff`
   watch_gitdir = {
-    interval = 1000,
     follow_files = true,
   },
   attach_to_untracked = true,
@@ -48,23 +47,19 @@ require("gitsigns").setup({
     -- Navigation
     map("n", "<leader>]", function()
       if vim.wo.diff then
-        return "<leader>]"
+        vim.cmd.normal({ vim.v.count1 .. "]c", bang = true })
+      else
+        gs.nav_hunk("next")
       end
-      vim.schedule(function()
-        gs.next_hunk()
-      end)
-      return "<Ignore>"
-    end, { expr = true })
+    end)
 
     map("n", "<leader>[", function()
       if vim.wo.diff then
-        return "<leader>["
+        vim.cmd.normal({ vim.v.count1 .. "[c", bang = true })
+      else
+        gs.nav_hunk("prev")
       end
-      vim.schedule(function()
-        gs.prev_hunk()
-      end)
-      return "<Ignore>"
-    end, { expr = true })
+    end)
 
     -- Actions
     map("n", "<leader>hs", gs.stage_hunk)

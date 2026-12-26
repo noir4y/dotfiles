@@ -1,103 +1,88 @@
-local function as_number(v)
-  if type(v) == 'number' then
-    return v
-  end
-  if type(v) == 'table' and type(v[false]) == 'number' then
-    return v[false]
-  end
-  return 0
-end
+local api = vim.api
+local config_dir = vim.fn.resolve(vim.fn.stdpath('config'))
+local logo = vim.fs.joinpath(vim.fs.dirname(config_dir), 'logo.txt')
+local header = vim.fn.filereadable(logo) == 1 and vim.fn.readfile(logo) or {}
+local first_line = vim.fn.match(header, [[\S]])
 
-local function set_pos(cfg, row, col)
-  if type(cfg.row) == 'table' then
-    cfg.row[false] = row
-  else
-    cfg.row = row
+-- Hyper redraws the header on resize. Animate over it once per dashboard,
+-- then let the centered header remain after the terminal exits.
+local function animate_logo()
+  if vim.bo.filetype ~= 'dashboard' or vim.b.dashboard_logo_started then
+    return
+  end
+  vim.b.dashboard_logo_started = true
+
+  local width = vim.fn.max(vim.tbl_map(api.nvim_strwidth, header))
+  local col = math.floor((api.nvim_win_get_width(0) - width) / 2)
+  local row = vim.fn.nextnonblank(1) - vim.fn.line('w0') - first_line
+  if col < 0 or row < 0 or row + #header > api.nvim_win_get_height(0) then
+    return
   end
 
-  if type(cfg.col) == 'table' then
-    cfg.col[false] = col
-  else
-    cfg.col = col
-  end
-end
+  local preview = api.nvim_create_buf(false, true)
+  vim.bo[preview].bufhidden = 'wipe'
+  vim.bo[preview].filetype = 'dashboardpreview'
+  api.nvim_open_win(preview, false, {
+    relative = 'win',
+    row = row,
+    col = col,
+    width = width,
+    height = #header,
+    focusable = false,
+    style = 'minimal',
+    noautocmd = true,
+  })
 
-local function find_dashboard_content_bounds()
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
-    local buf = vim.api.nvim_win_get_buf(win)
-    if vim.bo[buf].filetype == 'dashboard' then
-      local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
-      local top_row
-      local bottom_row
-      for i, line in ipairs(lines) do
-        if line:match('%S') then
-          local row = i - 1
-          if not top_row then
-            top_row = row
-          end
-          bottom_row = row
-        end
-      end
-      if top_row then
-        return top_row, bottom_row
-      end
+  local function stop()
+    if api.nvim_buf_is_valid(preview) then
+      api.nvim_buf_delete(preview, { force = true })
     end
   end
-end
 
-local function center_dashboard_preview()
-  local content_top_row, content_bottom_row = find_dashboard_content_bounds()
-  local gap_lines = 3
-  local col_offset = 2
-
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
-    local buf = vim.api.nvim_win_get_buf(win)
-    if vim.bo[buf].filetype == 'dashboardpreview' then
-      local cfg = vim.api.nvim_win_get_config(win)
-      local width = as_number(cfg.width)
-      local height = as_number(cfg.height)
-      local col = math.max(0, math.ceil((vim.o.columns - width) / 2) + col_offset)
-      local centered = math.max(0, math.floor((vim.o.lines - height) / 2) - 1)
-      local upper_band = math.max(2, math.floor(vim.o.lines * 0.45))
-      local row = math.max(2, math.min(centered, upper_band))
-
-      if content_top_row then
-        local max_row_before_content = content_top_row - height - gap_lines
-        if max_row_before_content >= 2 then
-          row = math.min(row, max_row_before_content)
-        elseif content_bottom_row then
-          local max_row_on_screen = math.max(0, vim.o.lines - height - 2)
-          local row_below_content = content_bottom_row + 1
-          row = math.max(0, math.min(row_below_content, max_row_on_screen))
-        end
-      end
-
-      cfg.relative = 'editor'
-      set_pos(cfg, row, col)
-      pcall(vim.api.nvim_win_set_config, win, cfg)
-    end
+  api.nvim_create_autocmd({ 'BufWinLeave', 'VimResized', 'WinResized' }, {
+    buffer = api.nvim_get_current_buf(),
+    callback = stop,
+    once = true,
+  })
+  local job = api.nvim_buf_call(preview, function()
+    return vim.fn.jobstart({
+      'tte',
+      '--input-file',
+      logo,
+      'beams',
+      '--beam-row-symbols',
+      '☆',
+      '･',
+      '･',
+      '--beam-column-symbols',
+      '☆',
+      '･',
+      '･',
+    }, { term = true, on_exit = vim.schedule_wrap(stop) })
+  end)
+  if job <= 0 then
+    stop()
   end
 end
 
-local group = vim.api.nvim_create_augroup('DashboardPreviewCenter', { clear = true })
-vim.api.nvim_create_autocmd({ 'BufWinEnter', 'TermOpen', 'VimResized', 'WinResized' }, {
-  group = group,
-  callback = function()
-    vim.schedule(center_dashboard_preview)
-    vim.defer_fn(center_dashboard_preview, 80)
-  end,
-})
+if first_line >= 0 and vim.fn.executable('tte') == 1 then
+  api.nvim_create_autocmd('User', {
+    group = api.nvim_create_augroup('DashboardLogo', { clear = true }),
+    pattern = 'DashboardLoaded',
+    callback = animate_logo,
+  })
+end
 
-require('dashboard').setup({
+local dashboard = require('dashboard')
+dashboard.setup({
   theme = 'hyper',
-  disable_move = true,
   config = {
+    disable_move = true,
     week_header = {
       enable = false,
     },
-    header = {},
+    header = header,
     footer = {},
-    vertical_center = true,
     shortcut = {},
     project = {
       action = function(path)
@@ -125,10 +110,12 @@ require('dashboard').setup({
     tabline = true,
     winbar = true,
   },
-  preview = {
-    command = [[sh -c 'if command -v tte >/dev/null 2>&1; then cat "$0" | tte beams --beam-row-symbols ☆ ･ ･ --beam-column-symbols ☆ ･ ･; else cat "$0"; fi; while :; do sleep 3600; done']],
-    file_path = vim.fn.expand('~/dotfiles/logo.txt'),
-    file_width = 56,
-    file_height = 8,
-  },
 })
+
+-- dashboard-nvim otherwise reuses an empty file buffer and changes its filetype.
+api.nvim_create_user_command('Dashboard', function()
+  if api.nvim_buf_get_name(0) ~= '' and api.nvim_buf_line_count(0) == 1 and api.nvim_get_current_line() == '' then
+    vim.cmd.enew()
+  end
+  dashboard:instance()
+end, {})
