@@ -29,7 +29,7 @@ require('comment-translate').setup({
     hover = false,
     hover_manual = false,
     replace = false,
-    toggle = false, -- The immersive toggle enables automatic translation across buffers.
+    toggle = '<leader>tt',
   },
 })
 
