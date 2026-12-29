@@ -53,14 +53,6 @@ return {
     end,
   },
 
-  {
-    "kdheepak/tabline.nvim",
-    event = { "BufRead", "BufNewFile" },
-    config = function()
-      require("tabline").setup({})
-    end,
-  },
-
   -- Filetree
   {
     "nvim-tree/nvim-tree.lua",
