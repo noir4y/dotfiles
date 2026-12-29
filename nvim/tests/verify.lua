@@ -53,10 +53,12 @@ local function check(name, full, argument)
   local cmd = { vim.v.progpath, "--headless", "-i", "NONE" }
   if full then
     -- Don't let the integration suite refresh Mason's registry or install missing tools.
-    vim.list_extend(
-      cmd,
-      { "--cmd", [[lua package.preload["mason-null-ls.ensure_installed"] = function() return function() end end]] }
-    )
+    vim.list_extend(cmd, {
+      "--cmd",
+      [[lua package.preload["mason-null-ls.ensure_installed"] = function() return function() end end]],
+      "-c",
+      [[lua require("mason.settings").set({ registry_cache = { refresh = false } })]],
+    })
   else
     vim.list_extend(cmd, { "-u", "NONE" })
   end
