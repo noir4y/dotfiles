@@ -18,12 +18,234 @@ local function request(key)
   return requests[#requests]
 end
 
+local function expect_popup(text, label)
+  local win = assert(hover.winid(), label .. " did not show a popup")
+  assert(api.nvim_win_get_config(win).relative ~= "")
+  assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, 1, false)[1] == text, label .. " showed a stale result")
+  return win
+end
+
 local function show(key)
   request(key)("translated comment")
-  local win = assert(hover.winid(), key .. " did not show a popup")
-  assert(api.nvim_win_get_config(win).relative ~= "")
-  assert(api.nvim_buf_get_lines(api.nvim_win_get_buf(win), 0, 1, false)[1] == "translated comment")
-  return win
+  return expect_popup("translated comment", key)
+end
+
+local function settle_scroll(win)
+  api.nvim_exec_autocmds("WinScrolled", { pattern = tostring(win) })
+  local settled = false
+  vim.schedule(function()
+    settled = true
+  end)
+  assert(vim.wait(1000, function()
+    return settled
+  end))
+end
+
+local function check_visit(label, open, close)
+  local source = api.nvim_get_current_win()
+  local function visit(popup)
+    local count = vim.fn.winnr("$")
+    open()
+    assert(api.nvim_get_current_win() == source, label .. " took focus")
+    settle_scroll(source)
+    vim.cmd("doautocmd SafeState")
+    assert(hover.winid() == popup, label .. " dismissed the translation")
+    assert(vim.fn.winnr("$") > count, label .. " did not open a window")
+  end
+
+  local first = show("<Space>th")
+  api.nvim_exec_autocmds("WinScrolled", { pattern = tostring(source) })
+  local reply = request("l<Space>tc")
+  vim.cmd("doautocmd CursorMoved")
+  visit(first)
+  vim.cmd("doautocmd CursorMoved")
+  reply("new result")
+  expect_popup("new result", label)
+  hover.close()
+  close()
+  keys("h")
+
+  local before = #requests
+  vim.cmd.CommentTranslateHover()
+  local pending = assert(requests[before + 1])
+  visit()
+  pending("command result")
+  expect_popup("command result", label)
+  hover.close()
+  close()
+end
+
+local function check_window_switches(background)
+  check_visit("Background split", function()
+    vim.fn.win_execute(background, "split other.txt | call wait(20, {-> 0})")
+  end, function()
+    api.nvim_win_close(vim.fn.bufwinid("other.txt"), false)
+  end)
+  local tree = require("nvim-tree.api").tree
+  check_visit("Unfocused tree", function()
+    tree.toggle({ focus = false })
+    assert(tree.is_visible())
+  end, tree.close)
+  local function toggle_dap()
+    keys("<F9>")
+  end
+  check_visit("F9", toggle_dap, toggle_dap)
+
+  local source = api.nvim_get_current_win()
+  for _, confirm in ipairs({ "idle", "input" }) do
+    local popup = show("<Space>th")
+    local late = request("<Space>tc")
+    api.nvim_set_current_win(background)
+    if confirm == "idle" then
+      vim.cmd("doautocmd SafeState")
+      api.nvim_set_current_win(source)
+    else
+      keys("<C-w>p")
+    end
+    assert(api.nvim_get_current_win() == source)
+    assert(not api.nvim_win_is_valid(popup), "Translation followed a window switch on " .. confirm)
+    late("obsolete translation")
+    assert(not hover.winid(), "A window switch revived a stale reply on " .. confirm)
+  end
+
+  local first = show("<Space>th")
+  local before = #requests
+  vim.cmd("split | CommentTranslateHover")
+  assert(api.nvim_get_current_win() ~= source)
+  assert(not api.nvim_win_is_valid(first), "A new request inherited the previous window's popup")
+  vim.cmd("doautocmd CursorMoved")
+  assert(requests[before + 1])("other window")
+  expect_popup("other window", "Immediate request in another split")
+  hover.close()
+  vim.cmd.close()
+
+  show("<Space>th")
+  vim.cmd.new()
+  api.nvim_open_term(0, {})
+  vim.cmd("doautocmd TermEnter")
+  assert(not hover.winid(), "Translation followed the user into a terminal")
+  vim.cmd("close!")
+end
+
+local function check_pending_reply(background)
+  local popup = show("<Space>th")
+  local pending = request("<Space>tc")
+  api.nvim_set_current_win(popup)
+  vim.cmd("doautocmd SafeState")
+  keys("<C-w>c")
+  vim.cmd("doautocmd SafeState")
+  assert(not api.nvim_win_is_valid(popup))
+  pending("obsolete translation")
+  assert(not hover.winid(), "A late reply reopened an explicitly closed popup")
+
+  popup = show("<Space>th")
+  pending = request("<Space>tc")
+  api.nvim_set_current_win(popup)
+  pending("deferred translation")
+  hover.close()
+  vim.cmd("doautocmd SafeState")
+  assert(not hover.winid(), "A deferred reply reopened a popup closed by the plugin")
+
+  local source = api.nvim_get_current_win()
+  for _, leave in ipairs({ false, true }) do
+    show("<Space>th")
+    keys("2j")
+    vim.cmd("doautocmd CursorMoved")
+    local reply = request("<Space>tc")
+    local delivered
+    vim.schedule(function()
+      delivered = api.nvim_get_current_win()
+      reply("another comment")
+    end)
+    vim.fn.win_execute(background, "vsplit other.txt | call wait(40, {-> 0})")
+    assert(delivered == vim.fn.bufwinid("other.txt"), "Reply missed the background command")
+    assert(api.nvim_get_current_win() == source and not hover.winid(), "Displayed a reply for the wrong comment")
+    if leave then
+      api.nvim_set_current_win(background)
+      vim.cmd("doautocmd SafeState")
+      api.nvim_set_current_win(source)
+    end
+    vim.cmd("doautocmd SafeState")
+    if leave then
+      assert(not hover.winid(), "Leaving the source revived a deferred reply")
+    else
+      expect_popup("another comment", "Reply received in a background window")
+      hover.close()
+    end
+    api.nvim_win_close(delivered, false)
+    api.nvim_win_set_cursor(source, { 1, 5 })
+  end
+end
+
+local function check_reloads(dir)
+  vim.cmd.split(vim.fs.joinpath(dir, "new.sh"))
+  api.nvim_set_current_line("# unsaved comment")
+  api.nvim_win_set_cursor(0, { 1, 0 })
+  show("<Space>th")
+  vim.cmd("edit!")
+  assert(api.nvim_get_current_line() == "" and not hover.winid(), "Discarding a new file left its translation open")
+  vim.cmd.close()
+
+  api.nvim_buf_set_lines(0, 1, 2, false, { "# unsaved comment" })
+  api.nvim_win_set_cursor(0, { 2, 5 })
+  show("<Space>th")
+  vim.cmd("edit!")
+  assert(not hover.winid(), "Reloading the source left a discarded comment's translation open")
+
+  api.nvim_win_set_cursor(0, { 1, 5 })
+  show("<Space>th")
+  package.loaded["settings.translate"] = nil
+  require("settings.translate")
+  keys("j")
+  vim.cmd("doautocmd CursorMoved")
+  assert(not hover.winid(), "Reloading translation settings left an orphaned popup")
+  api.nvim_win_set_cursor(0, { 1, 5 })
+end
+
+local function check_scroll()
+  local win = api.nvim_get_current_win()
+  local height = api.nvim_win_get_height(win)
+  local padding = vim.fn["repeat"]({ "echo example" }, height)
+  api.nvim_buf_set_lines(0, 0, 0, false, padding)
+  api.nvim_buf_set_lines(0, -1, -1, false, padding)
+  api.nvim_win_set_cursor(win, { height + 1, 5 })
+  keys("zz")
+  vim.cmd("redraw!")
+  local popup = show("<Space>th")
+  api.nvim_exec_autocmds("WinScrolled", { pattern = tostring(win) })
+  keys("l")
+  vim.cmd("doautocmd CursorMoved")
+  keys("zb")
+  vim.cmd("redraw!")
+  settle_scroll(win)
+  vim.cmd("redraw!")
+  assert(hover.winid() == popup, "Scrolling and moving within a comment closed the popup")
+  local top = api.nvim_win_get_position(popup)[1] + 1
+  local bottom = top + api.nvim_win_get_height(popup) + 1
+  local cursor = vim.fn.screenpos(win, height + 1, 7).row
+  assert(cursor > 0 and (cursor < top or cursor > bottom), "The translation covers the cursor")
+  hover.close()
+  api.nvim_win_set_cursor(win, { 1, 5 })
+  vim.cmd("edit!")
+end
+
+local function check_width()
+  local original_columns = vim.o.columns
+  vim.o.columns = 80
+  vim.cmd.vsplit()
+  api.nvim_win_set_width(0, 32)
+  vim.wo.winfixwidth = true
+  request("<Space>th")("short\n" .. string.rep("訳", 60))
+  local popup = assert(hover.winid())
+  assert(api.nvim_win_get_width(popup) == 64)
+  vim.o.columns = 180
+  assert(api.nvim_win_get_width(0) == 32)
+  assert(api.nvim_win_get_width(popup) == 122, "Widening the editor did not reveal the whole translation")
+  vim.o.columns = 70
+  assert(api.nvim_win_get_width(popup) == 56, "Shrinking the editor left the translation too wide")
+  hover.close()
+  vim.cmd.close()
+  vim.o.columns = original_columns
 end
 
 local function check_idle()
@@ -51,7 +273,7 @@ local function run()
   assert(vim.fn.mkdir(dir, "p") == 1)
   local source = vim.fs.joinpath(dir, "translate.sh")
   local private = vim.fs.joinpath(dir, ".env.translate")
-  local lines = { "# sample comment", "echo example" }
+  local lines = { "# sample comment", "echo example", "# another comment" }
   vim.fn.writefile(lines, source)
   vim.fn.writefile(lines, private)
 
@@ -67,6 +289,11 @@ local function run()
   api.nvim_win_set_buf(background, previous)
   assert(hover.winid(), "A background split closed the command popup")
   hover.close()
+  check_window_switches(background)
+  check_pending_reply(background)
+  check_reloads(dir)
+  check_scroll()
+  check_width()
   local first = show("<Space>th")
   api.nvim_win_set_buf(background, other)
   assert(api.nvim_win_is_valid(first), "An unrelated split dismissed the translation")
@@ -91,6 +318,12 @@ local function run()
   vim.cmd("doautocmd CursorMoved")
   late("obsolete translation")
   assert(not hover.winid(), "A late reply resurrected a dismissed popup after returning to the comment")
+  show("<Space>th")
+  local count = #requests
+  keys("j<Space>tc")
+  vim.cmd("doautocmd CursorMoved")
+  assert(#requests == count and not hover.winid(), "A request on code kept the previous comment's translation")
+  keys("k")
   local second = show("<Space>tc")
   local pending = request("<Space>th")
   vim.cmd.edit(private)
