@@ -33,7 +33,10 @@ require("lualine").setup({
     lualine_y = {},
     lualine_z = {},
   },
-  tabline = {},
+  tabline = {
+    lualine_a = { { "buffers", mode = 4, show_filename_only = false } },
+    lualine_z = { "tabs" },
+  },
   winbar = {},
   inactive_winbar = {},
   extensions = {},
