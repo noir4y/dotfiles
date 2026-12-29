@@ -225,6 +225,7 @@ local function run()
     assert(config.hostname == (host and host ~= "" and host or "127.0.0.1") and config.port == 9003)
   end
 
+  vim.cmd.cd(dir)
   for _, name in ipairs({ "package-lock.json", "package.json", "composer.json", ".luarc.json" }) do
     vim.fn.writefile({ "{}" }, name)
   end
