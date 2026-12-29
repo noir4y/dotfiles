@@ -33,31 +33,185 @@ require('comment-translate').setup({
   },
 })
 
--- Manual popups need dismissal even when the plugin's automatic hover is off.
--- Inspect the cursor only while a result is visible.
+local api = vim.api
 local hover = require('comment-translate.ui').hover
-local is_focused_window = require('autocmds').is_focused_window
-vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'BufEnter', 'WinEnter' }, {
-  group = vim.api.nvim_create_augroup('ManualTranslation', { clear = true }),
+local parser = require('comment-translate.parser')
+local group = api.nvim_create_augroup('ManualTranslation', { clear = true })
+local source
+
+hover.close()
+
+local function cancel()
+  source = nil
+  hover.cancel_pending()
+end
+
+local function dismiss()
+  cancel()
+  hover.close()
+end
+
+api.nvim_create_autocmd('WinClosed', {
+  group = group,
   callback = function(event)
-    local win = vim.api.nvim_get_current_win()
-    if event.event == 'BufEnter' and not is_focused_window() then
-      return
-    end
-    local popup = hover.winid()
-    if popup and (win == popup or hover.is_hover_buffer(event.buf)) then
-      return
-    end
-    hover.cancel_pending()
-    local moved = event.event == 'CursorMoved' or event.event == 'CursorMovedI'
-    if not popup then
-      return
-    end
-    if not moved or not require('comment-translate.parser').get_text_at_cursor() then
-      hover.close()
+    -- The plugin clears its window ID before closing a popup to replace it.
+    if tonumber(event.match) == hover.winid() then
+      cancel()
     end
   end,
 })
+
+local function refresh_popup()
+  local popup = hover.winid()
+  if not source.is_current() then
+    if not popup or parser.get_text_at_cursor() ~= source.text then
+      dismiss()
+      return
+    end
+    source.finish = nil
+    hover.cancel_pending()
+  end
+  if not popup then
+    return
+  end
+  local buf = api.nvim_win_get_buf(popup)
+  if vim.bo[buf].modified then
+    return
+  end
+  local config = api.nvim_win_get_config(popup)
+  local width = vim.b[buf].manual_translation_width
+  if not width then
+    width = 0
+    for _, line in ipairs(api.nvim_buf_get_lines(buf, 0, -1, false)) do
+      width = math.max(width, vim.fn.strdisplaywidth(line) + 2)
+    end
+    vim.b[buf].manual_translation_width = width
+  end
+  width = math.min(width, math.floor(vim.o.columns * 0.8))
+  local height = math.min(api.nvim_buf_line_count(buf), math.floor(vim.o.lines * 0.6))
+  local opts = vim.lsp.util.make_floating_popup_options(width, height, {
+    border = config.border,
+    offset_x = 2,
+    zindex = config.zindex,
+  })
+  opts.height = math.max(1, opts.height)
+  api.nvim_win_set_config(popup, opts)
+end
+
+-- The plugin's deferred reposition closes the popup if the original column changed.
+api.nvim_clear_autocmds({ group = 'CommentTranslateHover', event = 'WinScrolled' })
+api.nvim_create_autocmd({ 'WinScrolled', 'VimResized' }, {
+  group = group,
+  callback = function(event)
+    if not source or not hover.winid() then
+      return
+    end
+    local win = source.win
+    local key = tostring(win)
+    if (event.event == 'VimResized' or event.match == key or vim.v.event[key]) and api.nvim_win_is_valid(win) then
+      api.nvim_win_call(win, refresh_popup)
+    end
+  end,
+})
+
+-- A temporary WinEnter can return silently, even after scheduled work runs.
+local function confirm_focus()
+  if not source then
+    return
+  end
+  local win, buf = api.nvim_get_current_win(), api.nvim_get_current_buf()
+  if win == source.win and buf == source.buf then
+    local finish = source.finish
+    if finish then
+      source.finish = nil
+      finish()
+    end
+  elseif win ~= hover.winid() and not hover.is_hover_buffer(buf) then
+    dismiss()
+  end
+end
+
+local function request_hover()
+  local win, buf = api.nvim_get_current_win(), api.nvim_get_current_buf()
+  if win == hover.winid() then
+    return require('comment-translate.commands').hover_translate()
+  end
+  local is_current = hover.begin_manual_request()
+  local text = parser.get_text_at_cursor()
+  if require('comment-translate.config').translation_error() or not is_current() then
+    return
+  end
+  if not text then
+    dismiss()
+    vim.notify('No comment or string found', vim.log.levels.INFO)
+    return
+  end
+  if source and (win ~= source.win or buf ~= source.buf or text ~= source.text) then
+    hover.close()
+    if not is_current() then
+      return
+    end
+  end
+  local request = { win = win, buf = buf, text = text, is_current = is_current }
+  source = request
+  local previous = hover.winid()
+  require('comment-translate.translate').translate(text, nil, nil, function(result)
+    if source ~= request then
+      return
+    end
+    local function finish()
+      if not is_current() or (previous and hover.winid() ~= previous) then
+        return
+      end
+      if result then
+        hover.show(result, { source_text = text })
+      else
+        vim.notify('Translation failed', vim.log.levels.ERROR)
+      end
+    end
+    if api.nvim_get_current_win() == win then
+      finish()
+    else
+      request.finish = finish
+    end
+  end)
+end
+
+api.nvim_create_user_command('CommentTranslateHover', request_hover, { desc = 'Translate comment/string at cursor' })
+for _, action in ipairs({ 'hover', 'hover-manual' }) do
+  vim.keymap.set('n', '<Plug>(comment-translate-' .. action .. ')', request_hover, {
+    silent = true,
+    desc = 'Comment Translate: ' .. action,
+  })
+end
+
+api.nvim_create_autocmd({ 'BufReadPost', 'BufNewFile' }, {
+  group = group,
+  callback = function(event)
+    if source and event.buf == source.buf then
+      dismiss()
+    end
+  end,
+})
+api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI', 'BufEnter' }, {
+  group = group,
+  callback = function(event)
+    if not source or api.nvim_get_current_win() ~= source.win then
+      return
+    end
+    if event.buf ~= source.buf then
+      dismiss()
+    elseif event.event ~= 'BufEnter' then
+      refresh_popup()
+    end
+  end,
+})
+api.nvim_create_autocmd({ 'SafeState', 'TermEnter' }, { group = group, callback = confirm_focus })
+vim.on_key(function(_, typed)
+  if typed ~= '' then
+    confirm_focus()
+  end
+end, api.nvim_create_namespace('ManualTranslation'))
 
 local function manual(mode, key, action)
   vim.keymap.set(mode, key, function()
