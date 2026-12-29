@@ -28,6 +28,26 @@ local function check_deferred_modules(config)
   end
 end
 
+local function check_reloads(config)
+  local api = vim.api
+  local other = api.nvim_create_autocmd({ "BufEnter", "LspAttach" }, { callback = function() end })
+  local function counts()
+    local result = {}
+    for _, cmd in ipairs(api.nvim_get_autocmds({})) do
+      result[cmd.event] = (result[cmd.event] or 0) + 1
+    end
+    return result
+  end
+  local before = counts()
+  for _ = 1, 2 do
+    for _, file in ipairs({ "autocmds.lua", "keymaps.lua" }) do
+      vim.cmd.luafile(vim.fs.joinpath(config, "lua", file))
+      assert(#api.nvim_get_autocmds({ id = other }) == 2, file .. " removed unrelated autocmds")
+      assert(vim.deep_equal(counts(), before), file .. " changed autocmd counts")
+    end
+  end
+end
+
 local function check_leader_keys()
   local called, range
   package.loaded.gitsigns = setmetatable({
@@ -78,6 +98,7 @@ local function run()
   end
   package.loaded.lazy_nvim = true
   dofile(vim.fs.joinpath(config, "init.lua"))
+  check_reloads(config)
   package.loaded["mason.settings"] = { current = { install_root_dir = vim.fn.stdpath("data") .. "/mason" } }
   local tools = require("settings.project-tools")
   assert(not tools.trusted(config), "Project tools should require opt-in")
