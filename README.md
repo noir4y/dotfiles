@@ -142,7 +142,11 @@ Options:
 
 Neovim uses Mason by default. To use a reviewed project's TypeScript, Prettier and PHPCBF executables and configuration, open its root and run `:TrustProject .`. Only one directory tree is selected per session. After switching, restart running TypeScript clients with `:lsp restart ts_ls` on Neovim 0.13, or start a new session with `NVIM_TRUSTED_PROJECT="$PWD" nvim`. Trust applies to tool selection. Tools and their imports run with your user permissions. Use `nvim --clean` to inspect unfamiliar projects.
 
-Translation sends text to Google on request. Use `<leader>th` or `<leader>tc` at the cursor and `<leader>tr` on a selection. Moving to code or switching buffers dismisses a manual popup. Automatic hover stays off. Explicit plugin commands such as `:CommentTranslateToggle` can still enable immersive translation across buffers.
+Translation sends text to Google. Use `<leader>th` or `<leader>tc` at the cursor and `<leader>tr` on a selection. Moving to code or switching buffers dismisses a manual popup. Automatic hover stays off.
+
+Immersive translation starts off. Use `<leader>tt` in an ordinary file or run `:CommentTranslateToggle` to toggle it across buffers. It skips protected files on entry, on save and on `:CommentTranslateUpdate`.
+
+The manual commands `:CommentTranslateHover` and `:CommentTranslateReplace` bypass the shortcut check and can send protected text. `:CommentTranslateSetup` restores the plugin's unguarded shortcuts and automatic hover. After that reset, even pausing on protected text can send it to Google.
 
 Common secret filenames listed in `nvim/lua/sensitive.lua` opt out of write backups, automatic clipboard sharing and translation shortcuts. Saving an unnamed buffer as `.env` stops automatic sharing immediately. When leaving a protected file for another window, sharing resumes on user input or when Neovim waits for input. Scripted yanks during the switch can stay local.
 
