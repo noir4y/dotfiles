@@ -1,25 +1,11 @@
 local dap = require("dap")
-vim.fn.sign_define("DapBreakpoint", { text = "⊚", texthl = "TodoFgFIX", linehl = "", numhl = "" })
+vim.fn.sign_define("DapBreakpoint", { text = "⊚", texthl = "DiagnosticError" })
 
-local dap_config = {
-  -- python = require("dap.python"),
-  -- go = require("dap.go"),
-  php = require("dap.php"),
-}
--- set up the debugger
-for dap_name, dap_options in pairs(dap_config) do
-  dap.adapters[dap_name] = dap_options.adapters
-  dap.configurations[dap_name] = dap_options.configurations
-end
+local php = require("dap.php")
+dap.adapters.php = php.adapters
+dap.configurations.php = php.configurations
 
-local function map(mode, lhs, rhs, opts)
-  local options = { noremap = true }
-  if opts then
-    options = vim.tbl_extend("force", options, opts)
-  end
-  vim.api.nvim_set_keymap(mode, lhs, rhs, options)
-end
-
+local map = vim.keymap.set
 map("n", "<F1>", "<cmd>lua require('dap').step_over()<CR>")
 map("n", "<F2>", "<cmd>lua require('dap').step_into()<CR>")
 map("n", "<F3>", "<cmd>lua require('dap').step_out()<CR>")
