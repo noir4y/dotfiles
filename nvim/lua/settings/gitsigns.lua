@@ -11,8 +11,10 @@ require("gitsigns").setup({
   on_attach = function(bufnr)
     local gs = package.loaded.gitsigns
 
-    local function map(mode, l, r)
-      vim.keymap.set(mode, l, r, { buffer = bufnr })
+    local function map(mode, l, r, opts)
+      opts = opts or {}
+      opts.buf = bufnr
+      vim.keymap.set(mode, l, r, opts)
     end
 
     -- Navigation
@@ -33,7 +35,7 @@ require("gitsigns").setup({
     end)
 
     -- Actions
-    map("n", "<leader>Hs", gs.stage_hunk)
+    map("n", "<leader>Hs", gs.stage_hunk, { desc = "Stage or unstage the hunk under the cursor" })
     map("n", "<leader>Hr", gs.reset_hunk)
     map("v", "<leader>Hs", function()
       gs.stage_hunk({ vim.fn.line("."), vim.fn.line("v") })
@@ -42,7 +44,7 @@ require("gitsigns").setup({
       gs.reset_hunk({ vim.fn.line("."), vim.fn.line("v") })
     end)
     map("n", "<leader>HS", gs.stage_buffer)
-    map("n", "<leader>Hu", gs.undo_stage_hunk)
+    map("n", "<leader>Hu", gs.undo_stage_hunk, { desc = "Unstage the last hunk staged in this buffer" })
     map("n", "<leader>HR", gs.reset_buffer)
     map("n", "<leader>Hp", gs.preview_hunk)
     map("n", "<leader>Hb", function()
@@ -53,7 +55,9 @@ require("gitsigns").setup({
     map("n", "<leader>HD", function()
       gs.diffthis("~")
     end)
-    map("n", "<leader>td", gs.toggle_deleted)
+    map("n", "<leader>td", function()
+      gs.diffthis(nil, { unified = true })
+    end, { desc = "Toggle inline deleted lines in this window" })
 
     -- Text object
     map({ "o", "x" }, "ih", ":<C-U>Gitsigns select_hunk<CR>")

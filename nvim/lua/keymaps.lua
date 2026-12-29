@@ -51,9 +51,9 @@ else
           return not spec.method or client:supports_method(spec.method, event.buf)
         end)
         if available and not current[key] then
-          map("n", key, spec.callback, { buffer = event.buf, silent = true })
+          map("n", key, spec.callback, { buf = event.buf, silent = true })
         elseif not available and current[key] and current[key].callback == spec.callback then
-          vim.keymap.del("n", key, { buffer = event.buf })
+          vim.keymap.del("n", key, { buf = event.buf })
         end
       end
     end,

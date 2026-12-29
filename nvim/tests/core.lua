@@ -82,6 +82,34 @@ local function check_leader_keys()
   end
 end
 
+local function check_lsp_keys()
+  local function hover(_, method)
+    return method == "textDocument/hover"
+  end
+  local clients = { { id = 1, name = "one", supports_method = hover } }
+  local get_clients = vim.lsp.get_clients
+  vim.lsp.get_clients = function()
+    return clients
+  end
+  local function event(name, id)
+    vim.api.nvim_exec_autocmds(name, { data = { client_id = id } })
+  end
+
+  assert(vim.fn.maparg("gh", "n") == "")
+  event("LspAttach", 1)
+  assert(vim.fn.maparg("gh", "n", false, true).buffer == 1 and vim.fn.maparg("gn", "n") == "")
+  clients[2] = { id = 2, name = "two", supports_method = hover }
+  event("LspAttach", 2)
+  event("LspDetach", 2)
+  clients[2] = nil
+  assert(vim.fn.maparg("gh", "n") ~= "", "First hover client is still attached")
+  vim.keymap.set("n", "ge", "<Nop>", { buf = 0 })
+  event("LspDetach", 1)
+  vim.lsp.get_clients = get_clients
+  assert(vim.fn.maparg("gh", "n") == "", "Hover survived the last detach")
+  assert(vim.fn.maparg("ge", "n") == "<Nop>", "Detach removed another mapping")
+end
+
 local function run()
   local config = vim.fn.stdpath("config")
   vim.opt.runtimepath:prepend(config)
@@ -99,6 +127,7 @@ local function run()
   package.loaded.lazy_nvim = true
   dofile(vim.fs.joinpath(config, "init.lua"))
   check_reloads(config)
+  check_lsp_keys()
   package.loaded["mason.settings"] = { current = { install_root_dir = vim.fn.stdpath("data") .. "/mason" } }
   local tools = require("settings.project-tools")
   assert(not tools.trusted(config), "Project tools should require opt-in")
