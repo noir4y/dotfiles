@@ -71,7 +71,7 @@ local function check_tree()
   end
   -- Exercise the actual lazy command before requiring any tree module.
   assert(not package.loaded["nvim-tree"])
-  vim.cmd.NvimTreeToggle()
+  keys("<Space>n")
   local tree = require("nvim-tree.api").tree
   assert(tree.is_visible() and vim.bo.filetype == "NvimTree")
   vim.cmd.NvimTreeToggle()
