@@ -42,27 +42,90 @@ check_ts(mason_server, mason_ts, false)
 assert(vim.uv.fs_symlink(parent .. "/node_modules", root .. "/node_modules"))
 check_ts(mason_server, mason_ts, false)
 
-local null_ls = require("null-ls")
-local method = null_ls.methods.FORMATTING
-local source = null_ls.get_source({ filetype = "typescript", method = method })[1]
+local input = "const x={n:1}"
+vim.fn.writefile({ input }, file)
+vim.cmd.edit(file)
+assert(
+  vim.wait(10000, function()
+    return #vim.lsp.get_clients({ bufnr = 0, name = "null-ls", method = "textDocument/formatting" }) > 0
+  end),
+  "Missing TypeScript formatter"
+)
 local function check_prettier(expected)
-  local args = source.generator.opts.args({ bufname = file, method = method })
-  for i, arg in ipairs(args) do
-    if arg == "$FILENAME" then
-      args[i] = file
-    end
-  end
-  local cmd = vim.list_extend({ tools.mason .. "/bin/prettier" }, args)
-  local result = vim.system(cmd, { cwd = root .. "/src", stdin = "const x=1\n", timeout = 4000 }):wait()
-  assert(result.code == 0, result.stderr)
-  assert(result.stdout == expected, "Unexpected Prettier output " .. result.stdout)
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { input })
+  vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
+  local actual = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  assert(actual == expected, "Expected " .. expected .. ", got " .. actual)
 end
 
 vim.fn.writefile({ "module.exports = { semi: false }" }, parent .. "/prettier.config.cjs")
-check_prettier("const x = 1;\n")
+vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
+local null_ls = require("null-ls")
+local method = null_ls.methods.FORMATTING
+local source = null_ls.get_source({ filetype = "typescript", method = method })[1]
+check_prettier("const x = { n: 1 };")
+assert(vim.tbl_contains(source.generator.opts._last_args, "--no-config"))
+vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
+check_prettier("const x = { n: 1 };")
 assert(vim.uv.fs_symlink(parent .. "/prettier.config.cjs", root .. "/prettier.config.cjs"))
-check_prettier("const x = 1;\n")
-vim.fn.writefile({ '{"prettier":{"semi":false}}' }, root .. "/package.json")
-check_prettier("const x = 1\n")
+check_prettier("const x = { n: 1 };")
+
+vim.fn.writefile({ '{"semi":false}' }, root .. "/.prettierrc")
+vim.fn.writefile({ "name: project" }, root .. "/package.yaml")
+check_prettier("const x = { n: 1 }")
+vim.fn.writefile({ "name: src" }, root .. "/src/package.yaml")
+check_prettier("const x = { n: 1 }")
+vim.fn.writefile({ "dependencies:", "  prettier: ^3.0.0" }, root .. "/src/package.yaml")
+check_prettier("const x = { n: 1 }")
+assert(vim.uv.fs_rename(root .. "/src/package.yaml", parent .. "/package.yaml"))
+vim.fn.writefile({ "prettier: { semi: true }" }, parent .. "/package.yaml")
+assert(vim.uv.fs_symlink(parent .. "/package.yaml", root .. "/src/package.yaml"))
+check_prettier("const x = { n: 1 }")
+
+vim.fn.writefile({ "prettier:", "  bracketSpacing: false" }, root .. "/package.yaml")
+check_prettier("const x = {n: 1};")
+local prettier = root .. "/src/node_modules/.bin/prettier"
+vim.fn.mkdir(vim.fs.dirname(prettier), "p")
+vim.fn.writefile({
+  "#!/bin/sh",
+  '[ "$PWD" = ' .. vim.fn.shellescape(root .. "/src") .. " ] || exit 1",
+  '[ "$1" != --find-config-path ] || [ ! -f fail-discovery ] || exit 1',
+  "cd .. || exit 1",
+  "exec " .. vim.fn.shellescape(tools.mason .. "/bin/prettier") .. ' "$@"',
+}, prettier)
+assert(vim.fn.setfperm(prettier, "rwx------") == 1)
+check_prettier("const x = {n: 1};")
+local function check_discovery_failure()
+  local notify, notified = vim.notify, false
+  vim.notify = function(message, level, ...)
+    if type(message) == "string" and message:find("Prettier", 1, true) and level == vim.log.levels.ERROR then
+      notified = true
+    else
+      notify(message, level, ...)
+    end
+  end
+  local ok, err = pcall(check_prettier, input)
+  vim.notify = notify
+  assert(ok, err)
+  assert(notified, "Missing configuration error")
+end
+
+vim.fn.writefile({}, root .. "/src/fail-discovery")
+check_discovery_failure()
+assert(vim.uv.fs_rename(root .. "/src/fail-discovery", root .. "/src/resolved"))
+check_prettier("const x = {n: 1};")
+assert(vim.fn.setfperm(root .. "/package.yaml", "---------") == 1)
+if vim.fn.filereadable(root .. "/package.yaml") == 0 then
+  check_discovery_failure()
+end
+assert(vim.fn.setfperm(root .. "/package.yaml", "rw-------") == 1)
+check_prettier("const x = {n: 1};")
+
+vim.fn.writefile({ '{"name":"project"}' }, root .. "/package.json")
+check_prettier("const x = {n: 1};")
+vim.fn.writefile({ '{"prettier":null}' }, root .. "/package.json")
+check_prettier("const x = {n: 1};")
+vim.fn.writefile({ '{"prettier":{"semi":false,"bracketSpacing":false}}' }, root .. "/package.json")
+check_prettier("const x = {n: 1}")
 vim.fn.writefile({ "src/new.ts" }, root .. "/.prettierignore")
-check_prettier("const x=1\n")
+check_prettier(input)

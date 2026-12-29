@@ -82,9 +82,37 @@ for _, extension in ipairs({ "js", "ts", "mjs", "mts", "cjs", "cts" }) do
 end
 table.insert(prettier_configs, ".prettierrc.toml")
 
+local function yaml_has_prettier(bufname, path)
+  assert(vim.fn.filereadable(path) == 1, "Cannot read package.yaml")
+  local dir = assert(vim.uv.fs_mkdtemp(vim.fn.tempname() .. "-XXXXXX"))
+  local manifest, fallback = dir .. "/package.yaml", dir .. "/.prettierrc"
+  local ok, name = pcall(function()
+    -- Prettier searches upward. An empty .prettierrc stops discovery after this trusted manifest.
+    assert(vim.uv.fs_symlink(path, manifest))
+    assert(vim.fn.writefile({}, fallback) == 0)
+    local prettier = M.command(bufname, "node_modules/.bin", "prettier")
+    local cmd = { prettier, "--find-config-path", dir .. "/input.ts" }
+    local result = vim.system(cmd, { cwd = vim.fs.dirname(bufname) }):wait(1500)
+    assert(result.code == 0 and result.signal == 0)
+    local selected = vim.trim(result.stdout)
+    assert(vim.fs.basename(vim.fs.dirname(selected)) == vim.fs.basename(dir))
+    return vim.fs.basename(selected)
+  end)
+  vim.uv.fs_unlink(manifest)
+  vim.uv.fs_unlink(fallback)
+  vim.uv.fs_rmdir(dir)
+  assert(ok and (name == "package.yaml" or name == ".prettierrc"), "Prettier configuration lookup failed")
+  return name == "package.yaml"
+end
+
 function M.prettier_config(bufname)
   return M.find(bufname, prettier_configs, function(path)
-    return vim.fs.basename(path) ~= "package.json" or M.package_field(path, "prettier")
+    local name = vim.fs.basename(path)
+    if name == "package.json" then
+      local value = M.package_field(path, "prettier")
+      return value and value ~= vim.NIL and value ~= 0 and value ~= ""
+    end
+    return name ~= "package.yaml" or yaml_has_prettier(bufname, path)
   end)
 end
 
