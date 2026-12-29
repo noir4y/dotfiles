@@ -58,6 +58,27 @@ local function check_language(file, source, server, expected)
   check_format("null-ls", expected)
 end
 
+local function check_display()
+  local function signs()
+    return api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = "sign", details = true })
+  end
+
+  keys("<F5>")
+  local mark = assert(signs()[1], "F5 did not place a breakpoint")[4]
+  assert(vim.trim(mark.sign_text) == "⊚")
+  assert(api.nvim_get_hl(0, { name = mark.sign_hl_group, link = false }).fg, "Breakpoint has no foreground color")
+  keys("<F5>")
+  assert(#signs() == 0, "F5 did not clear the breakpoint")
+
+  vim.cmd.vsplit()
+  local width = vim.fn.winwidth(0)
+  keys("<Space>wl<CR>")
+  assert(vim.fn.winwidth(0) > width, "First WinResizer invocation failed")
+  keys("<Space>wh<CR>")
+  assert(vim.fn.winwidth(0) == width, "Second WinResizer invocation failed")
+  vim.cmd.close()
+end
+
 local function check_tree()
   local secret, cwd = api.nvim_get_current_buf(), vim.fn.getcwd()
   local directory = vim.fn.tempname()
@@ -71,7 +92,7 @@ local function check_tree()
   end
   -- Exercise the actual lazy command before requiring any tree module.
   assert(not package.loaded["nvim-tree"])
-  vim.cmd.NvimTreeToggle()
+  keys("<Space>n")
   local tree = require("nvim-tree.api").tree
   assert(tree.is_visible() and vim.bo.filetype == "NvimTree")
   vim.cmd.NvimTreeToggle()
@@ -187,6 +208,7 @@ local function run()
   vim.cmd.edit("empty.txt")
   assert(vim.bo.filetype == "text")
   vim.cmd.edit("test.md")
+  check_display()
   for _, buf in ipairs(api.nvim_list_bufs()) do
     assert(vim.bo[buf].filetype ~= "dashboardpreview", "Leaked dashboard preview")
   end

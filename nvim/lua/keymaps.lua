@@ -61,11 +61,6 @@ else
   map("n", "<A-f>", require("settings.format").format, opt)
 
   -- fzf
-  vim.cmd([[
-    highlight FzfLuaNormal guibg=#383850
-    highlight FzfLuaBorder guibg=#383850
-  ]])
-
   map("n", "<leader>f", '<cmd>lua require("fzf-lua").files()<CR>', opt)
   map("n", "<leader>g", '<cmd>lua require("fzf-lua").live_grep()<CR>', opt)
   map("n", "<leader>b", '<cmd>lua require("fzf-lua").buffers()<CR>', opt)
@@ -76,9 +71,9 @@ else
   map("n", "<C-n>", "<cmd>bnext<CR>", opt)
 
   -- Filetree
-  map("n", "<leader>ft", "<cmd>NvimTreeToggle<CR>", opt)
+  map("n", "<leader>n", "<cmd>NvimTreeToggle<CR>", opt)
 
-  -- WindowResize
-  vim.g["winresizer_start_key"] = "<Leader>w"
+  -- Keep the lazy command mapping when WinResizer loads.
+  vim.g.winresizer_start_key = ""
   map("n", "<leader>w", "<cmd>WinResizerStartResize<CR>", opt)
 end
