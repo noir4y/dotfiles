@@ -58,8 +58,8 @@ dap.listeners.after.event_initialized["dapui_config"] = function()
 end
 
 -- Stopping a PHP listener before Xdebug connects can skip the exit events.
-dap.listeners.on_session["dapui_config"] = function(_, current)
-  if not current then
+dap.listeners.on_session["dapui_config"] = function(previous, current)
+  if previous and not current then
     dapui.close()
     dap.repl.close()
   end
