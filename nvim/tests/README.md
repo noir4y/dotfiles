@@ -15,3 +15,18 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 | Git contents | `verify.lua` exports the index and requires a completion message from each suite. `core.lua` checks literal imports of local settings and DAP modules, including lazy callbacks. Include new integration fixtures in its offline presence check. |
 
 One scripted sequence has a narrower guarantee. If a script deletes a hidden buffer and immediately calls `bufload()`, Neovim can create a swap header before the next event. `BufReadPre` removes it before reading the file contents. The test checks that no swap remains.
+
+## Mason v2 compatibility
+
+Use Mason 2.3.1 and mason-lspconfig 2.3.0 with the existing mason-null-ls (`8e7806ac`) and none-ls (`838f6f9d`). The comparison used separate Linux config and data directories with the locked plugins. Neovim 0.12.0 remains the minimum.
+
+On 0.12.0, Mason 1.11.0 and mason-lspconfig 1.32.0 started only the selected servers. With the v2 defaults, an installed `eslint-lsp` also attached to TypeScript in a project with `eslint.config.js`. StyLua attached to Lua as another server. Setting `automatic_enable = false` keeps installation independent of `vim.lsp.enable`. The smoke test supplies both registry entries before `VimEnter` because the verifier omits the registry and suppresses downloads.
+
+The following checks passed on Neovim 0.12.0 and 0.13.0 with v2.
+
+- **First install.** With an empty Mason directory, open a TypeScript file in the terminal. Neovim warns while `tsserver` is missing. Mason installs LuaLS, typescript-language-server, Intelephense, StyLua, Prettier and PHPCBF. Restart Neovim after installation.
+- **Installed tools.** With ESLint installed, Lua, TypeScript and PHP each attached only their selected server and none-ls. This also worked with tools installed by v1 on 0.12.0. In a project with local TypeScript and typescript-language-server, `:TrustProject .` left the running client on Mason. After `:lsp restart ts_ls`, both the executable and `tsserver.js` came from the project.
+- **Alt-f.** Each language sent one request to none-ls. With the formatter path unavailable, Lua and TypeScript sent one request to their language server. PHP sent none and kept the buffer unchanged.
+- **Regression checks.** Both verifier commands above passed. The full run also requires `:MasonInstall php-debug-adapter`.
+
+macOS and Windows were not tested. To roll back, revert the Mason version constraints, LSP setup and lockfile together, then run `:Lazy restore`.
