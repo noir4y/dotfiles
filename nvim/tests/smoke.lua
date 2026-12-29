@@ -58,6 +58,36 @@ local function check_language(file, source, server, expected)
   check_format("null-ls", expected)
 end
 
+local function check_tabline()
+  local original_columns = vim.o.columns
+  vim.o.columns = 120
+  vim.cmd.edit("src/a.txt")
+  local first = api.nvim_get_current_buf()
+  vim.cmd.tabedit("spec/a.txt")
+  local second = api.nvim_get_current_buf()
+  keys("ichanged<Esc>")
+  keys("gT")
+  assert(api.nvim_get_current_buf() == first)
+  local line
+  local ready = vim.wait(1500, function()
+    line = api.nvim_eval_statusline(vim.o.tabline, { use_tabline = true }).str
+    return line:find("2[+]", 1, true)
+  end)
+  assert(ready and vim.o.showtabline == 2, "Missing modified tab: " .. line)
+  assert(line:match("%f[%d]" .. first .. " %S* ?s/a%.txt"), "Missing first buffer: " .. line)
+  assert(line:match("%f[%d]" .. second .. " %S* ?s/a%.txt ●"), "Missing modified buffer: " .. line)
+  keys("<C-n>")
+  assert(api.nvim_get_current_buf() == second)
+  keys("<C-p>")
+  assert(api.nvim_get_current_buf() == first)
+  keys("gt")
+  assert(vim.fn.tabpagenr() == 2 and api.nvim_get_current_buf() == second)
+  vim.cmd.tabclose()
+  api.nvim_buf_delete(second, { force = true })
+  api.nvim_buf_delete(first, {})
+  vim.o.columns = original_columns
+end
+
 local function check_tree()
   local secret, cwd = api.nvim_get_current_buf(), vim.fn.getcwd()
   local directory = vim.fn.tempname()
@@ -201,6 +231,7 @@ local function run()
   api.nvim_buf_set_lines(0, 1, 1, false, { "added" })
   vim.cmd("silent write")
   assert(vim.fn.readfile("test.txt", "b")[2] == "added\r")
+  check_tabline()
   vim.cmd.edit(".env.test")
   assert(not vim.bo.swapfile and not vim.bo.undofile and vim.o.clipboard == "")
   local should_attach = require("lazy.core.config").plugins["copilot.lua"].opts.should_attach
