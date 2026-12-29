@@ -126,9 +126,17 @@ Options:
 - Grep: `<leader>g`
 - Buffers: `<leader>b`
 - Git status picker: `<leader>e`
-- File tree toggle: `<leader>ft`
+- File tree toggle: `<leader>n`
 - Window resize mode: `<leader>w`
 - DAP: `<F1>`..`<F5>`, `<F9>`, `<F10>`
+
+When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
+
+- `<leader>Hs` stages a hunk and `<leader>Hr` resets it. In Visual mode, both apply to the selected lines.
+- `<leader>HS` stages the buffer and `<leader>HR` resets it.
+- `<leader>Hu` undoes the last hunk you staged with Gitsigns in this buffer during the current session.
+- `<leader>Hp` previews a hunk and `<leader>Hb` shows full blame for the current line.
+- `<leader>Hd` compares the buffer with the index and `<leader>HD` compares it with `HEAD~`.
 
 ## Neovim
 

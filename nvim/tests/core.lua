@@ -28,6 +28,60 @@ local function check_deferred_modules(config)
   end
 end
 
+local function check_reloads(config)
+  local api = vim.api
+  local other = api.nvim_create_autocmd({ "BufEnter", "LspAttach" }, { callback = function() end })
+  local function counts()
+    local result = {}
+    for _, cmd in ipairs(api.nvim_get_autocmds({})) do
+      result[cmd.event] = (result[cmd.event] or 0) + 1
+    end
+    return result
+  end
+  local before = counts()
+  for _ = 1, 2 do
+    for _, file in ipairs({ "autocmds.lua", "keymaps.lua" }) do
+      vim.cmd.luafile(vim.fs.joinpath(config, "lua", file))
+      assert(#api.nvim_get_autocmds({ id = other }) == 2, file .. " removed unrelated autocmds")
+      assert(vim.deep_equal(counts(), before), file .. " changed autocmd counts")
+    end
+  end
+end
+
+local function check_leader_keys()
+  local called, range
+  package.loaded.gitsigns = setmetatable({
+    setup = function(opts)
+      opts.on_attach(vim.api.nvim_get_current_buf())
+    end,
+  }, {
+    __index = function(_, action)
+      return function(lines)
+        called, range = action, lines
+      end
+    end,
+  })
+  require("settings.gitsigns")
+
+  local conflicts = {}
+  local maps = vim.list_extend(vim.api.nvim_get_keymap("n"), vim.api.nvim_buf_get_keymap(0, "n"))
+  for _, map in ipairs(maps) do
+    if map.lhsraw:match("^ [fh].") then
+      table.insert(conflicts, vim.fn.keytrans(map.lhsraw))
+    end
+  end
+  assert(#conflicts == 0, "Leader keys waiting for input: " .. table.concat(conflicts, ", "))
+  assert(vim.fn.maparg("<Space>f", "n") ~= "" and vim.fn.maparg("<Space>h", "n") ~= "")
+
+  vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two", "three" })
+  for key, action in pairs({ s = "stage_hunk", r = "reset_hunk" }) do
+    vim.api.nvim_feedkeys(" H" .. key, "xt", false)
+    assert(called == action and range == nil)
+    vim.api.nvim_feedkeys(vim.keycode("3GVk<Space>H" .. key .. "<Esc>"), "xt", false)
+    assert(called == action and vim.deep_equal(range, { 2, 3 }))
+  end
+end
+
 local function run()
   local config = vim.fn.stdpath("config")
   vim.opt.runtimepath:prepend(config)
@@ -44,6 +98,7 @@ local function run()
   end
   package.loaded.lazy_nvim = true
   dofile(vim.fs.joinpath(config, "init.lua"))
+  check_reloads(config)
   package.loaded["mason.settings"] = { current = { install_root_dir = vim.fn.stdpath("data") .. "/mason" } }
   local tools = require("settings.project-tools")
   assert(not tools.trusted(config), "Project tools should require opt-in")
@@ -66,6 +121,7 @@ local function run()
     assert(vim.deep_equal(requests, { a.id }), "Alt-f must select one stable LSP without none-ls")
   end
   vim.lsp.get_clients, vim.lsp.buf.format = get_clients, format
+  check_leader_keys()
   assert(vim.v.errmsg == "", vim.v.errmsg)
 end
 
