@@ -375,6 +375,15 @@ local function run()
   pending("obsolete translation")
   assert(not hover.winid(), "Late reply opened a popup in another buffer")
 
+  local start = #requests
+  vim.cmd.CommentTranslateToggle()
+  assert(#requests == start, "Command translated a protected buffer on activation")
+  vim.cmd.edit(source)
+  assert(#requests == start + 1, "Command did not enable translation for ordinary files")
+  vim.cmd.edit(private)
+  assert(#requests == start + 1, "Command translated a protected buffer on return")
+  vim.cmd.CommentTranslateToggle()
+
   api.nvim_win_set_cursor(0, { 1, 5 })
   local before = #requests
   keys("<Space>th")
