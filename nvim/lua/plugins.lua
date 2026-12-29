@@ -74,6 +74,11 @@ return {
   {
     "ibhagwan/fzf-lua",
     event = { "BufRead", "BufNewFile" },
+    init = function()
+      -- The dashboard can open a picker before Kanagawa loads.
+      vim.api.nvim_set_hl(0, "FzfLuaNormal", { default = true, bg = "#383850" })
+      vim.api.nvim_set_hl(0, "FzfLuaBorder", { default = true, link = "FzfLuaNormal" })
+    end,
   },
 
   -- Window Resize
