@@ -90,7 +90,7 @@ else
   map("n", "<C-n>", "<cmd>bnext<CR>", opt)
 
   -- Filetree
-  map("n", "<leader>ft", "<cmd>NvimTreeToggle<CR>", opt)
+  map("n", "<leader>n", "<cmd>NvimTreeToggle<CR>", opt)
 
   -- WindowResize
   vim.g["winresizer_start_key"] = "<Leader>w"
