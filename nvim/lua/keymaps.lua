@@ -32,23 +32,9 @@ else
   map("n", "<leader>k", "<C-w>k", opt)
   map("n", "<leader>l", "<C-w>l", opt)
 
-  -- Private callbacks let us remove only our own bindings on detach.
-  local function binding(action, method)
-    return {
-      method = method and "textDocument/" .. method,
-      callback = function()
-        action()
-      end,
-    }
-  end
-  local lsp_keys = {
-    gh = binding(vim.lsp.buf.hover, "hover"),
-    ["<C-]>"] = binding(vim.lsp.buf.definition, "definition"),
-    gn = binding(vim.lsp.buf.rename, "rename"),
-    ga = binding(vim.lsp.buf.code_action, "codeAction"),
-    ge = binding(vim.diagnostic.open_float),
-  }
+  local lsp_keys = require("lsp-keys")
   vim.api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, {
+    group = vim.api.nvim_create_augroup("DotfilesLspKeys", { clear = true }),
     callback = function(event)
       -- LspDetach fires while the departing client is still attached.
       local clients = vim.tbl_filter(function(client)
