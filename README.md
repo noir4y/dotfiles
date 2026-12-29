@@ -132,11 +132,12 @@ Options:
 
 When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 
-- `<leader>Hs` stages a hunk and `<leader>Hr` resets it. In Visual mode, both apply to the selected lines.
+- `<leader>Hs` stages or unstages the current hunk and `<leader>Hr` resets it. In Visual mode, both apply to the selected lines.
 - `<leader>HS` stages the buffer and `<leader>HR` resets it.
-- `<leader>Hu` undoes the last hunk you staged with Gitsigns in this buffer during the current session.
+- `<leader>Hu` undoes the last hunk you staged with Gitsigns in this buffer during the current session. We keep the deprecated `undo_stage_hunk` because `stage_hunk` acts at the cursor and cannot undo by history.
 - `<leader>Hp` previews a hunk and `<leader>Hb` shows full blame for the current line.
 - `<leader>Hd` compares the buffer with the index and `<leader>HD` compares it with `HEAD~`.
+- `<leader>td` toggles deleted lines in the current window. They stay visible as you move the cursor. For unresolved conflicts, Gitsigns opens a three-way diff.
 
 ## Neovim
 
