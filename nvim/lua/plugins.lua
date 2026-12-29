@@ -122,7 +122,7 @@ return {
   -- LSP
   {
     "williamboman/mason.nvim",
-    version = "^1.0.0",
+    version = "^2.0.0",
     lazy = false,
     opts = {
       -- The dotfiles' zshrc may already have prepended Mason.
@@ -136,7 +136,7 @@ return {
 
   {
     "williamboman/mason-lspconfig.nvim",
-    version = "^1.0.0",
+    version = "^2.0.0",
     event = { "VimEnter" },
     dependencies = {
       "williamboman/mason.nvim",

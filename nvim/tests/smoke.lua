@@ -6,6 +6,17 @@ assert(
   "Run with nvim --headless -i NONE -c 'luafile tests/smoke.lua'"
 )
 
+local registry = require("mason-registry")
+registry.get_installed_package_names = function()
+  return { "eslint-lsp", "stylua" }
+end
+registry.get_all_package_specs = function()
+  return {
+    { name = "eslint-lsp", neovim = { lspconfig = "eslint" } },
+    { name = "stylua", neovim = { lspconfig = "stylua" } },
+  }
+end
+
 local function keys(input)
   api.nvim_feedkeys(vim.keycode(input), "xt", false)
 end
@@ -53,6 +64,7 @@ local function check_language(file, source, server, expected)
     end),
     "Missing LSP or formatter for " .. file
   )
+  assert(#vim.lsp.get_clients({ bufnr = 0 }) == 2, "Expected only " .. server .. " and null-ls for " .. file)
   assert(vim.bo.omnifunc ~= "lsp#complete" and vim.bo.omnifunc ~= "")
   assert(vim.fn.maparg("gh", "n") ~= "")
   check_format("null-ls", expected)
@@ -177,6 +189,8 @@ end
 
 local function run()
   assert(vim.v.errmsg == "", vim.v.errmsg)
+  assert(not vim.lsp.is_enabled("eslint"), "Mason enabled ESLint")
+  assert(not vim.lsp.is_enabled("stylua"), "Mason enabled StyLua as an LSP")
   local init = vim.fs.joinpath(tests, "..", "init.lua")
   assert(vim.uv.fs_realpath(vim.env.MYVIMRC or "") == vim.uv.fs_realpath(init), "Wrong init.lua for this suite")
   local dir = vim.fn.tempname()
@@ -248,6 +262,7 @@ local function run()
     assert(config.hostname == (host and host ~= "" and host or "127.0.0.1") and config.port == 9003)
   end
 
+  vim.cmd.cd(dir)
   for _, name in ipairs({ "package-lock.json", "package.json", "composer.json", ".luarc.json" }) do
     vim.fn.writefile({ "{}" }, name)
   end

@@ -31,6 +31,12 @@ end
 
 local mason_server = tools.mason .. "/bin/typescript-language-server"
 local mason_ts = tools.mason .. "/packages/typescript-language-server/node_modules/typescript/lib/tsserver.js"
+local package_field = tools.package_field
+tools.package_field = function() end
+local id = vim.lsp.start({ name = "ts_ls", cmd = vim.lsp.config.ts_ls.cmd, root_dir = root }, { attach = false })
+tools.package_field = package_field
+assert(not id, "Started TypeScript without a valid tsserver")
+
 check_ts(mason_server, mason_ts, true)
 vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
 check_ts(bin, ts .. "/lib/tsserver.js", false)
