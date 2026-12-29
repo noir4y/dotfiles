@@ -3,6 +3,7 @@ local cmp_nvim_lsp = require("cmp_nvim_lsp")
 local tools = require("settings.project-tools")
 
 mason_lspconfig.setup({
+  automatic_enable = false,
   ensure_installed = { "lua_ls", "ts_ls", "intelephense" },
 })
 
