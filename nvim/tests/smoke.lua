@@ -58,6 +58,65 @@ local function check_language(file, source, server, expected)
   check_format("null-ls", expected)
 end
 
+local function check_gitsigns()
+  local dir = vim.fn.tempname()
+  assert(vim.fn.mkdir(dir) == 1)
+  local function git(...)
+    local result = vim.system({ "git", ... }, { cwd = dir }):wait()
+    assert(result.code == 0, result.stderr)
+    return result.stdout
+  end
+  local path = dir .. "/hunks.txt"
+  local lines = vim.fn.range(1, 20)
+  vim.fn.writefile(lines, path)
+  git("init", "-q")
+  git("add", "hunks.txt")
+  git("-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-qm", "base")
+  lines[3], lines[12] = "first", "second"
+  table.remove(lines, 18)
+  vim.fn.writefile(lines, path)
+  vim.cmd.edit(path)
+
+  local function changes(count)
+    assert(vim.wait(3000, function()
+      local status = vim.b.gitsigns_status_dict
+      return status and status.changed == count and status.removed == 1
+    end), "Expected " .. count .. " unstaged changes and one deletion")
+  end
+  changes(2)
+  assert(vim.fn.maparg("<Space>Hs", "n", false, true).buffer == 1)
+  keys("3G<Space>Hs")
+  changes(1)
+  keys("12G<Space>Hs")
+  changes(0)
+  keys("3G<Space>Hu")
+  changes(1)
+  local index = git("show", ":hunks.txt")
+  assert(index:find("first") and not index:find("second"), "Undo must follow staging history")
+  keys("<Space>Hs")
+  changes(2)
+  assert(git("diff", "--cached") == "", "Staging a staged hunk should unstage it")
+
+  local function deleted(count)
+    assert(vim.wait(3000, function()
+      vim.cmd.redraw()
+      return #api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = "virt_lines" }) == count
+    end), "Expected " .. count .. " inline deletions")
+  end
+  keys("<Space>td")
+  deleted(3)
+  keys("5G")
+  api.nvim_exec_autocmds("CursorMoved", {})
+  deleted(3)
+  keys("<Space>td")
+  deleted(0)
+  keys("<Space>td")
+  deleted(3)
+  vim.cmd.enew()
+  vim.cmd.edit(path)
+  deleted(0)
+end
+
 local function check_tree()
   local secret, cwd = api.nvim_get_current_buf(), vim.fn.getcwd()
   local directory = vim.fn.tempname()
@@ -278,6 +337,7 @@ local function run()
   keys("<A-f>")
   assert(api.nvim_get_current_line() == "<p><?= 1 + 2 ?></p>")
   dofile(vim.fs.joinpath(tests, "trust.lua"))
+  check_gitsigns()
   assert(vim.v.errmsg == "", vim.v.errmsg)
   print("Neovim smoke tests passed")
 end
