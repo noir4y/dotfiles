@@ -99,6 +99,61 @@ local function check_tree()
   assert(vim.o.clipboard == "" and vim.v.errmsg == "", vim.v.errmsg)
 end
 
+local function check_dap(layout, expected)
+  local dap = require("dap")
+  local source, windows = api.nvim_get_current_win(), api.nvim_list_wins()
+  assert(#windows == expected and not dap.session(), "Expected an idle " .. layout)
+  local function expect_open(action)
+    assert(vim.deep_equal(api.nvim_list_wins(), windows), action .. " changed the " .. layout)
+  end
+
+  for _, key in ipairs({ "<F1>", "<F2>", "<F3>" }) do
+    keys(key)
+    expect_open(key)
+  end
+  local select, choices, cancel = vim.ui.select
+  vim.ui.select = function(items, _, callback)
+    choices, cancel = items, callback
+  end
+  keys("<F10>")
+  vim.ui.select = select
+  assert(choices and #choices == 2 and choices[1].type == "php", "Missing PHP configuration picker")
+  expect_open("Opening the picker")
+  cancel(nil)
+  local drained = false
+  vim.schedule(function()
+    drained = true
+  end)
+  assert(vim.wait(1000, function()
+    return drained
+  end))
+  expect_open("Canceling the picker")
+
+  local launch, id = dap.launch, 0
+  dap.launch = function(_, config)
+    id = id + 1
+    return { id = id, config = config, on_close = {} }
+  end
+  dap.run(choices[1])
+  local first = assert(dap.session())
+  dap.run(choices[2])
+  local second = assert(dap.session())
+  dap.launch = launch
+  assert(first ~= second)
+  dap.set_session(first)
+  expect_open("Switching sessions")
+  local function stop(session)
+    for _, callback in pairs(session.on_close) do
+      callback(session)
+    end
+  end
+  stop(first)
+  assert(dap.session() == second)
+  expect_open("Stopping one listener")
+  stop(second)
+  assert(not dap.session() and vim.deep_equal(api.nvim_list_wins(), { source }), "Last stop left the " .. layout)
+end
+
 local function run()
   assert(vim.v.errmsg == "", vim.v.errmsg)
   local init = vim.fs.joinpath(tests, "..", "init.lua")
@@ -205,6 +260,10 @@ local function run()
   -- A non-fixable long line must not discard the other PSR12 fixes.
   local long = 'echo "' .. string.rep("x", 130) .. '";'
   check_language("test.php", { "<?php", long }, "intelephense", { "<?php", "", long })
+  keys("<F9>")
+  check_dap("DAP UI", 7)
+  require("dap").repl.open()
+  check_dap("REPL", 2)
   dofile(vim.fs.joinpath(tests, "php.lua"))
 
   -- A diagnostic on stdout must not replace the buffer, even with a zero exit status.
