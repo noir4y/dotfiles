@@ -111,6 +111,17 @@ null_ls.setup({
       end,
     }),
     null_ls.builtins.formatting.prettier.with({
+      runtime_condition = function(params)
+        if tools.trusted(params.bufname) then
+          local ok, config = pcall(tools.prettier_config, params.bufname)
+          if not ok then
+            vim.notify("Could not determine Prettier configuration. Formatting skipped.", vim.log.levels.ERROR)
+            return false
+          end
+          params.prettier_config = config or "/dev/null"
+        end
+        return true
+      end,
       dynamic_command = function(params, done)
         done(formatter("prettier", params.bufnr))
       end,
@@ -119,11 +130,11 @@ null_ls.setup({
       end,
       extra_args = function(params)
         local args = { "--single-quote", "--jsx-single-quote" }
-        if not tools.trusted(params.bufname) then
+        if not params.prettier_config then
           vim.list_extend(args, { "--no-config", "--no-editorconfig" })
         else
           -- Keep EditorConfig support without letting Prettier import an ancestor's JS config.
-          vim.list_extend(args, { "--config", tools.prettier_config(params.bufname) or "/dev/null" })
+          vim.list_extend(args, { "--config", params.prettier_config })
           for _, name in ipairs({ ".prettierignore", ".gitignore" }) do
             vim.list_extend(args, { "--ignore-path", tools.find(params.bufname, name) or "/dev/null" })
           end
