@@ -267,6 +267,50 @@ local function check_idle()
   assert(not config.hover.auto and not config.immersive.enabled, "Automatic translation enabled")
 end
 
+local function check_immersive(source, private)
+  for _, toggle in ipairs({ "<Space>tt", "<Cmd>CommentTranslateToggle<CR>" }) do
+    local before = #requests
+    vim.cmd.edit(source)
+    assert(#requests == before, "Protected shortcut enabled translation globally")
+    request(toggle)
+    local active = #requests
+    vim.cmd.edit(private)
+    assert(#requests == active, toggle .. " translated a protected buffer on entry")
+    api.nvim_set_current_line("# changed private comment")
+    vim.cmd("silent write")
+    assert(#requests == active, toggle .. " translated a protected buffer on save")
+    vim.cmd.CommentTranslateUpdate()
+    assert(#requests == active, "Explicit update translated a protected buffer")
+    vim.cmd.CommentTranslateToggle()
+  end
+
+  vim.cmd.edit(source)
+  local reply = request("<Space>tt")
+  local before = #requests
+  vim.cmd.file(private .. ".renamed")
+  reply("first comment")
+  assert(#requests == before, "Translation continued after a protected rename")
+  vim.cmd.CommentTranslateToggle()
+
+  vim.cmd.enew()
+  vim.bo.filetype = "sh"
+  api.nvim_buf_set_lines(0, 0, -1, false, vim.fn.readfile(source))
+  reply = request("<Space>tt")
+  before = #requests
+  local delivered
+  api.nvim_create_autocmd("BufWritePre", {
+    once = true,
+    callback = function()
+      delivered = true
+      reply("first comment")
+    end,
+  })
+  vim.cmd.write(private .. ".new")
+  assert(delivered, "Reply missed the first write")
+  assert(#requests == before, "Translation continued during a protected first write")
+  vim.cmd.CommentTranslateToggle()
+end
+
 local function run()
   local previous = api.nvim_get_current_buf()
   local dir = vim.fn.tempname()
@@ -275,7 +319,7 @@ local function run()
   local private = vim.fs.joinpath(dir, ".env.translate")
   local lines = { "# sample comment", "echo example", "# another comment" }
   vim.fn.writefile(lines, source)
-  vim.fn.writefile(lines, private)
+  vim.fn.writefile({ "# private comment" }, private)
 
   local background = api.nvim_get_current_win()
   vim.cmd.split(source)
@@ -337,9 +381,12 @@ local function run()
   keys("<Space>tc")
   keys("viw<Space>tr<Esc>")
   assert(#requests == before, "Sensitive shortcuts requested translation")
+  keys("<Space>tt")
+  assert(#requests == before, "Sensitive toggle requested translation")
   vim.cmd.CommentTranslateHoverToggle()
   check_idle()
 
+  check_immersive(source, private)
   vim.cmd.edit(source)
   api.nvim_win_set_cursor(0, { 1, 5 })
   request("viw<Space>tr")("translated")

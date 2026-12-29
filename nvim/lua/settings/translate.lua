@@ -29,11 +29,12 @@ require('comment-translate').setup({
     hover = false,
     hover_manual = false,
     replace = false,
-    toggle = '<leader>tt',
+    toggle = false,
   },
 })
 
 local api = vim.api
+local commands = require('comment-translate.commands')
 local hover = require('comment-translate.ui').hover
 local parser = require('comment-translate.parser')
 local group = api.nvim_create_augroup('ManualTranslation', { clear = true })
@@ -134,7 +135,7 @@ end
 local function request_hover()
   local win, buf = api.nvim_get_current_win(), api.nvim_get_current_buf()
   if win == hover.winid() then
-    return require('comment-translate.commands').hover_translate()
+    return commands.hover_translate()
   end
   local is_current = hover.begin_manual_request()
   local text = parser.get_text_at_cursor()
@@ -213,9 +214,31 @@ vim.on_key(function(_, typed)
   end
 end, api.nvim_create_namespace('ManualTranslation'))
 
+local function is_sensitive(buf)
+  return sensitive.matches(api.nvim_buf_get_name(buf or 0))
+end
+
+parser.unfiltered_get_all_comments = parser.unfiltered_get_all_comments or parser.get_all_comments
+function parser.get_all_comments(buf)
+  if is_sensitive(buf) then
+    return {}
+  end
+  return parser.unfiltered_get_all_comments(buf)
+end
+
+-- The plugin cancels queued comments on text changes, but a rename keeps the same revision.
+api.nvim_create_autocmd({ 'BufNew', 'BufFilePost' }, {
+  group = group,
+  callback = function(event)
+    if is_sensitive(event.buf) and commands.is_immersive_enabled(event.buf) then
+      commands.update_immersive(event.buf)
+    end
+  end,
+})
+
 local function manual(mode, key, action)
   vim.keymap.set(mode, key, function()
-    if sensitive.matches(vim.api.nvim_buf_get_name(0)) then
+    if is_sensitive(0) then
       vim.notify('Translation disabled for sensitive files', vim.log.levels.WARN)
       return ''
     end
@@ -226,3 +249,4 @@ end
 manual('n', '<leader>th', 'hover')
 manual('n', '<leader>tc', 'hover-manual')
 manual('x', '<leader>tr', 'replace')
+manual('n', '<leader>tt', 'toggle')
