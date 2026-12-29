@@ -53,8 +53,7 @@ vim.lsp.config("ts_ls", {
       tsserver = mason_tsserver
     end
     if tsserver == mason_tsserver and not valid_tsserver(tsserver) then
-      vim.notify("Reinstall typescript-language-server in Mason to restore tsserver", vim.log.levels.WARN)
-      return
+      error("Install or reinstall typescript-language-server in Mason to restore tsserver", 0)
     end
     -- :lsp restart reuses the previous config, including initialization options.
     config.init_options = vim.tbl_extend("force", config.init_options or {}, {
