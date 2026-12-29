@@ -291,6 +291,24 @@ local function check_immersive(source, private)
   reply("first comment")
   assert(#requests == before, "Translation continued after a protected rename")
   vim.cmd.CommentTranslateToggle()
+
+  vim.cmd.enew()
+  vim.bo.filetype = "sh"
+  api.nvim_buf_set_lines(0, 0, -1, false, vim.fn.readfile(source))
+  reply = request("<Space>tt")
+  before = #requests
+  local delivered
+  api.nvim_create_autocmd("BufWritePre", {
+    once = true,
+    callback = function()
+      delivered = true
+      reply("first comment")
+    end,
+  })
+  vim.cmd.write(private .. ".new")
+  assert(delivered, "Reply missed the first write")
+  assert(#requests == before, "Translation continued during a protected first write")
+  vim.cmd.CommentTranslateToggle()
 end
 
 local function run()
