@@ -68,12 +68,18 @@ local function check_tabline()
   keys("ichanged<Esc>")
   keys("gT")
   assert(api.nvim_get_current_buf() == first)
-  local line
-  local ready = vim.wait(1500, function()
-    line = api.nvim_eval_statusline(vim.o.tabline, { use_tabline = true }).str
-    return line:find("2[+]", 1, true)
-  end)
-  assert(ready and vim.o.showtabline == 2, "Missing modified tab: " .. line)
+
+  local function expect_label(label)
+    local line
+    local found = vim.wait(1500, function()
+      line = api.nvim_eval_statusline(vim.o.tabline, { use_tabline = true }).str
+      return line:find(label, 1, true)
+    end)
+    assert(found and vim.o.showtabline == 2, "Missing " .. label .. " in tabline: " .. line)
+    return line
+  end
+
+  local line = expect_label("2+")
   assert(line:match("%f[%d]" .. first .. " %S* ?s/a%.txt"), "Missing first buffer: " .. line)
   assert(line:match("%f[%d]" .. second .. " %S* ?s/a%.txt ●"), "Missing modified buffer: " .. line)
   keys("<C-n>")
@@ -82,7 +88,10 @@ local function check_tabline()
   assert(api.nvim_get_current_buf() == first)
   keys("gt")
   assert(vim.fn.tabpagenr() == 2 and api.nvim_get_current_buf() == second)
-  vim.cmd.tabclose()
+  vim.o.columns = 65
+  vim.cmd("1tabnew")
+  expect_label("3+")
+  vim.cmd("1tabonly")
   api.nvim_buf_delete(second, { force = true })
   api.nvim_buf_delete(first, {})
   vim.o.columns = original_columns
