@@ -6,6 +6,17 @@ assert(
   "Run with nvim --headless -i NONE -c 'luafile tests/smoke.lua'"
 )
 
+local registry = require("mason-registry")
+registry.get_installed_package_names = function()
+  return { "eslint-lsp", "stylua" }
+end
+registry.get_all_package_specs = function()
+  return {
+    { name = "eslint-lsp", neovim = { lspconfig = "eslint" } },
+    { name = "stylua", neovim = { lspconfig = "stylua" } },
+  }
+end
+
 local function keys(input)
   api.nvim_feedkeys(vim.keycode(input), "xt", false)
 end
@@ -53,6 +64,7 @@ local function check_language(file, source, server, expected)
     end),
     "Missing LSP or formatter for " .. file
   )
+  assert(#vim.lsp.get_clients({ bufnr = 0 }) == 2, "Expected only " .. server .. " and null-ls for " .. file)
   assert(vim.bo.omnifunc ~= "lsp#complete" and vim.bo.omnifunc ~= "")
   assert(vim.fn.maparg("gh", "n") ~= "")
   check_format("null-ls", expected)
@@ -115,6 +127,66 @@ local function check_gitsigns()
   vim.cmd.enew()
   vim.cmd.edit(path)
   deleted(0)
+end
+
+local function check_tabline()
+  local original_columns = vim.o.columns
+  vim.o.columns = 120
+  vim.cmd.edit("src/a.txt")
+  local first = api.nvim_get_current_buf()
+  vim.cmd.tabedit("spec/a.txt")
+  local second = api.nvim_get_current_buf()
+  keys("ichanged<Esc>")
+  keys("gT")
+  assert(api.nvim_get_current_buf() == first)
+
+  local function expect_label(label)
+    local line
+    local found = vim.wait(1500, function()
+      line = api.nvim_eval_statusline(vim.o.tabline, { use_tabline = true }).str
+      return line:find(label, 1, true)
+    end)
+    assert(found and vim.o.showtabline == 2, "Missing " .. label .. " in tabline: " .. line)
+    return line
+  end
+
+  local line = expect_label("2+")
+  assert(line:match("%f[%d]" .. first .. " %S* ?s/a%.txt"), "Missing first buffer: " .. line)
+  assert(line:match("%f[%d]" .. second .. " %S* ?s/a%.txt ●"), "Missing modified buffer: " .. line)
+  keys("<C-n>")
+  assert(api.nvim_get_current_buf() == second)
+  keys("<C-p>")
+  assert(api.nvim_get_current_buf() == first)
+  keys("gt")
+  assert(vim.fn.tabpagenr() == 2 and api.nvim_get_current_buf() == second)
+  vim.o.columns = 65
+  vim.cmd("1tabnew")
+  expect_label("3+")
+  vim.cmd("1tabonly")
+  api.nvim_buf_delete(second, { force = true })
+  api.nvim_buf_delete(first, {})
+  vim.o.columns = original_columns
+end
+
+local function check_display()
+  local function signs()
+    return api.nvim_buf_get_extmarks(0, -1, 0, -1, { type = "sign", details = true })
+  end
+
+  keys("<F5>")
+  local mark = assert(signs()[1], "F5 did not place a breakpoint")[4]
+  assert(vim.trim(mark.sign_text) == "⊚")
+  assert(api.nvim_get_hl(0, { name = mark.sign_hl_group, link = false }).fg, "Breakpoint has no foreground color")
+  keys("<F5>")
+  assert(#signs() == 0, "F5 did not clear the breakpoint")
+
+  vim.cmd.vsplit()
+  local width = vim.fn.winwidth(0)
+  keys("<Space>wl<CR>")
+  assert(vim.fn.winwidth(0) > width, "First WinResizer invocation failed")
+  keys("<Space>wh<CR>")
+  assert(vim.fn.winwidth(0) == width, "Second WinResizer invocation failed")
+  vim.cmd.close()
 end
 
 local function check_tree()
@@ -215,6 +287,8 @@ end
 
 local function run()
   assert(vim.v.errmsg == "", vim.v.errmsg)
+  assert(not vim.lsp.is_enabled("eslint"), "Mason enabled ESLint")
+  assert(not vim.lsp.is_enabled("stylua"), "Mason enabled StyLua as an LSP")
   local init = vim.fs.joinpath(tests, "..", "init.lua")
   assert(vim.uv.fs_realpath(vim.env.MYVIMRC or "") == vim.uv.fs_realpath(init), "Wrong init.lua for this suite")
   local dir = vim.fn.tempname()
@@ -246,6 +320,7 @@ local function run()
   vim.cmd.edit("empty.txt")
   assert(vim.bo.filetype == "text")
   vim.cmd.edit("test.md")
+  check_display()
   for _, buf in ipairs(api.nvim_list_bufs()) do
     assert(vim.bo[buf].filetype ~= "dashboardpreview", "Leaked dashboard preview")
   end
@@ -260,6 +335,7 @@ local function run()
   api.nvim_buf_set_lines(0, 1, 1, false, { "added" })
   vim.cmd("silent write")
   assert(vim.fn.readfile("test.txt", "b")[2] == "added\r")
+  check_tabline()
   vim.cmd.edit(".env.test")
   assert(not vim.bo.swapfile and not vim.bo.undofile and vim.o.clipboard == "")
   local should_attach = require("lazy.core.config").plugins["copilot.lua"].opts.should_attach
@@ -285,6 +361,7 @@ local function run()
     assert(config.hostname == (host and host ~= "" and host or "127.0.0.1") and config.port == 9003)
   end
 
+  vim.cmd.cd(dir)
   for _, name in ipairs({ "package-lock.json", "package.json", "composer.json", ".luarc.json" }) do
     vim.fn.writefile({ "{}" }, name)
   end
@@ -298,8 +375,12 @@ local function run()
   check_language("test.ts", { 'const x: string="hi"' }, "ts_ls", { "const x: string = 'hi';" })
   local ts = vim.lsp.get_clients({ bufnr = 0, name = "ts_ls" })[1]
   assert(vim.fn.maparg("gn", "n") ~= "")
+  vim.keymap.set("n", "ge", vim.diagnostic.open_float, { buf = 0 })
+  vim.cmd.luafile(vim.fs.joinpath(tests, "../lua/keymaps.lua"))
+  assert(vim.fn.maparg("gn", "n") ~= "")
   vim.lsp.buf_detach_client(0, ts.id)
   assert(vim.fn.maparg("gn", "n") == "" and vim.fn.maparg("gh", "n") == "")
+  assert(vim.fn.maparg("ge", "n", false, true).callback == vim.diagnostic.open_float)
   check_language("test.lua", { "local x=2", "return x" }, "lua_ls", { "local x = 2", "return x" })
   require("null-ls").disable("stylua")
   api.nvim_buf_set_lines(0, 0, 1, false, { "local x=3" })

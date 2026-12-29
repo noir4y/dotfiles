@@ -53,14 +53,6 @@ return {
     end,
   },
 
-  {
-    "kdheepak/tabline.nvim",
-    event = { "BufRead", "BufNewFile" },
-    config = function()
-      require("tabline").setup({})
-    end,
-  },
-
   -- Filetree
   {
     "nvim-tree/nvim-tree.lua",
@@ -74,6 +66,11 @@ return {
   {
     "ibhagwan/fzf-lua",
     event = { "BufRead", "BufNewFile" },
+    init = function()
+      -- The dashboard can open a picker before Kanagawa loads.
+      vim.api.nvim_set_hl(0, "FzfLuaNormal", { default = true, bg = "#383850" })
+      vim.api.nvim_set_hl(0, "FzfLuaBorder", { default = true, link = "FzfLuaNormal" })
+    end,
   },
 
   -- Window Resize
@@ -117,7 +114,7 @@ return {
   -- LSP
   {
     "williamboman/mason.nvim",
-    version = "^1.0.0",
+    version = "^2.0.0",
     lazy = false,
     opts = {
       -- The dotfiles' zshrc may already have prepended Mason.
@@ -131,7 +128,7 @@ return {
 
   {
     "williamboman/mason-lspconfig.nvim",
-    version = "^1.0.0",
+    version = "^2.0.0",
     event = { "VimEnter" },
     dependencies = {
       "williamboman/mason.nvim",

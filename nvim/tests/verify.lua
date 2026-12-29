@@ -53,10 +53,12 @@ local function check(name, full, argument)
   local cmd = { vim.v.progpath, "--headless", "-i", "NONE" }
   if full then
     -- Don't let the integration suite refresh Mason's registry or install missing tools.
-    vim.list_extend(
-      cmd,
-      { "--cmd", [[lua package.preload["mason-null-ls.ensure_installed"] = function() return function() end end]] }
-    )
+    vim.list_extend(cmd, {
+      "--cmd",
+      [[lua package.preload["mason-null-ls.ensure_installed"] = function() return function() end end]],
+      "-c",
+      [[lua require("mason.settings").set({ registry_cache = { refresh = false } })]],
+    })
   else
     vim.list_extend(cmd, { "-u", "NONE" })
   end
@@ -82,13 +84,24 @@ end
 
 -- Reuse installed dependencies without picking up another init.lua or a stale Lua cache.
 local data = fn.stdpath("data")
-local dest = join(env.XDG_DATA_HOME, "nvim")
-for name, spec in pairs(lock) do
+local mismatches = {}
+for name, spec in vim.spairs(lock) do
   assert(name:match("^[%w_%.%-]+$") and name ~= "." and name ~= "..", "Invalid plugin name in lazy-lock.json")
   local plugin = join(data, "lazy", name)
-  local head = git({ "-C", plugin, "rev-parse", "HEAD" })
-  assert(vim.trim(head) == spec.commit, name .. " differs from lazy-lock.json. Run :Lazy restore first")
+  local head = vim.trim(git({ "-C", plugin, "rev-parse", "HEAD" }))
+  if head ~= spec.commit then
+    table.insert(mismatches, string.format("%s: expected lock %s, actual HEAD %s", name, spec.commit, head))
+  end
+end
+assert(
+  #mismatches == 0,
+  "Review these differences from lazy-lock.json before running :Lazy restore.\n" .. table.concat(mismatches, "\n")
+)
+
+local dest = join(env.XDG_DATA_HOME, "nvim")
+for name, spec in pairs(lock) do
   -- Use the pinned sources. lazy.nvim treats symlinks to individual plugins as missing.
+  local plugin = join(data, "lazy", name)
   local target = join(dest, "lazy", name)
   assert(fn.mkdir(target, "p") == 1)
   local archive = git({ "-C", plugin, "archive", "--format=tar", spec.commit })

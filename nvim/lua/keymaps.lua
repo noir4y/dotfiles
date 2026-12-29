@@ -32,23 +32,9 @@ else
   map("n", "<leader>k", "<C-w>k", opt)
   map("n", "<leader>l", "<C-w>l", opt)
 
-  -- Private callbacks let us remove only our own bindings on detach.
-  local function binding(action, method)
-    return {
-      method = method and "textDocument/" .. method,
-      callback = function()
-        action()
-      end,
-    }
-  end
-  local lsp_keys = {
-    gh = binding(vim.lsp.buf.hover, "hover"),
-    ["<C-]>"] = binding(vim.lsp.buf.definition, "definition"),
-    gn = binding(vim.lsp.buf.rename, "rename"),
-    ga = binding(vim.lsp.buf.code_action, "codeAction"),
-    ge = binding(vim.diagnostic.open_float),
-  }
+  local lsp_keys = require("lsp-keys")
   vim.api.nvim_create_autocmd({ "LspAttach", "LspDetach" }, {
+    group = vim.api.nvim_create_augroup("DotfilesLspKeys", { clear = true }),
     callback = function(event)
       -- LspDetach fires while the departing client is still attached.
       local clients = vim.tbl_filter(function(client)
@@ -75,11 +61,6 @@ else
   map("n", "<A-f>", require("settings.format").format, opt)
 
   -- fzf
-  vim.cmd([[
-    highlight FzfLuaNormal guibg=#383850
-    highlight FzfLuaBorder guibg=#383850
-  ]])
-
   map("n", "<leader>f", '<cmd>lua require("fzf-lua").files()<CR>', opt)
   map("n", "<leader>g", '<cmd>lua require("fzf-lua").live_grep()<CR>', opt)
   map("n", "<leader>b", '<cmd>lua require("fzf-lua").buffers()<CR>', opt)
@@ -92,7 +73,7 @@ else
   -- Filetree
   map("n", "<leader>n", "<cmd>NvimTreeToggle<CR>", opt)
 
-  -- WindowResize
-  vim.g["winresizer_start_key"] = "<Leader>w"
+  -- Keep the lazy command mapping when WinResizer loads.
+  vim.g.winresizer_start_key = ""
   map("n", "<leader>w", "<cmd>WinResizerStartResize<CR>", opt)
 end
