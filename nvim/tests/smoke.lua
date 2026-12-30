@@ -124,17 +124,22 @@ local function check_gitsigns()
   end
   changes(2)
   assert(vim.fn.maparg("<Space>Hs", "n", false, true).buffer == 1)
-  keys("3G<Space>Hs")
-  changes(1)
-  keys("12G<Space>Hs")
-  changes(0)
-  keys("3G<Space>Hu")
-  changes(1)
-  local index = git("show", ":hunks.txt")
-  assert(index:find("first") and not index:find("second"), "Undo must follow staging history")
-  keys("<Space>Hs")
-  changes(2)
-  assert(git("diff", "--cached") == "", "Staging a staged hunk should unstage it")
+  for _, order in ipairs({
+    { first = "3G", last = "12G", keep = "first", undo = "second" },
+    { first = "12G", last = "3G", keep = "second", undo = "first" },
+  }) do
+    keys(order.first .. "<Space>Hs")
+    changes(1)
+    keys(order.last .. "<Space>Hs")
+    changes(0)
+    keys(order.first .. "<Space>Hu")
+    changes(1)
+    local index = git("show", ":hunks.txt")
+    assert(index:find(order.keep) and not index:find(order.undo), "Undo must follow staging history")
+    keys("<Space>Hs")
+    changes(2)
+    assert(git("diff", "--cached") == "", "Staging a staged hunk should unstage it")
+  end
 
   local function deleted(count)
     assert(vim.wait(3000, function()

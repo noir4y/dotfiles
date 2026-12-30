@@ -15,7 +15,7 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 | Immersive translation | `translation.lua` runs `:CommentTranslateToggle` in a protected file. Only the ordinary file visited next requests a translation. Starting in an ordinary file with the command or `<leader>tt` also skips protected files on entry, save and `:CommentTranslateUpdate`. |
 | LSP shortcuts | `core.lua` checks that `gn`, `ga`, and `ge` stay unmapped as two clients attach and detach. Only supported shortcuts appear. The last detach removes `gh` and preserves a replacement for `Ctrl-]`. `smoke.lua` checks the three built-in keys with `ts_ls` and verifies that the replacement survives a configuration reload and detach. |
 | Insert completion | `smoke.lua` opens completion with Ctrl-a. With no selection, Enter closes the menu, keeps `ap` and starts one indented line. After Tab, Enter closes the menu and keeps `applefruit` on the same line. |
-| Gitsigns | `smoke.lua` stages two hunks in a temporary repository and checks the index after undoing the latest stage and unstaging the current hunk. Inline deletions survive cursor movement and clear on toggle or when the file leaves its only window. |
+| Gitsigns | `smoke.lua` stages two hunks in both orders in a temporary repository. With the cursor back on the first hunk staged, `<leader>Hu` leaves only that hunk in the index. `<leader>Hs` then unstages it. Inline deletions survive cursor movement and clear on toggle or when the file leaves its only window. |
 | Formatting | `core.lua` reverses client order and checks cancellation on retry. Late replies cannot change the buffer after edits, a filetype change or `nomodifiable`. Renaming a buffer cancels the request even if the original name returns. `smoke.lua` presses Alt-f before and after none-ls loads and with StyLua disabled or missing. One capable client receives the request and the expected edit appears. |
 | Slow formatters | `trust.lua` holds YAML discovery, Prettier or StyLua until Neovim processes another key. Cursor movement allows the result. On Unix, a retry stops the previous wrapper and its child process. Editing during discovery stops the search before the next manifest. Switching trusted projects during discovery or formatting discards the result. Closing the source releases both temporary buffers. |
 | Formatter failures | `trust.lua` checks that a synchronous wait cannot extend another command's deadline. If either Prettier command fails or times out with partial output, the buffer stays intact and the next request succeeds. The timeout also stops a child that keeps the output pipe open after its parent exits. |
@@ -57,6 +57,14 @@ The [integration workflow](../../.github/workflows/nvim-integration.yml) also ru
 ## Restore locked plugins
 
 If the full verifier reports mismatches, review the listed commits first. Open Neovim with this checkout's configuration and run `:Lazy restore` to return to the locked versions. Confirm that `git diff -- nvim/lazy-lock.json` is empty. Rerun `nvim -l nvim/tests/verify.lua` and check for the core, privacy, smoke, and directory success messages.
+
+## Translation and Gitsigns updates
+
+For [issue #34](https://github.com/noir4y/dotfiles/issues/34), we kept both plugins at their locked versions. On Neovim 0.12.0 and 0.13.0, the `vim.validate` warning started at `comment-translate/config.lua:158` in the locked [v1.0.14](https://github.com/noir4y/comment-translate.nvim/blob/c41269842d83f97815f773472f3d399f2e03c53d/lua/comment-translate/config.lua#L158) and the candidate [v1.0.18](https://github.com/noir4y/comment-translate.nvim/blob/5e73541648bc6000ad7f1532d7c9a62c3b474722/lua/comment-translate/config.lua#L158). The plugin must replace the table form of `vim.validate` in `validate_options`.
+
+At the next update, compare the locked and candidate versions on the minimum and latest stable Neovim releases. For each combination, open a shell script with a synthetic comment in a fresh session. Run `:checkhealth vim.deprecated` and check whether the warning still points to the plugin.
+
+[Gitsigns `af9d944`](https://github.com/lewis6991/gitsigns.nvim/blob/af9d944f1975414b5642cc189fb80af65f04d547/lua/gitsigns/actions.lua#L446-L486) provides no other public API to undo the last stage in a buffer. We kept the deprecated `undo_stage_hunk` because `stage_hunk` acts on the hunk under the cursor or a selected range. Check any replacement against both orders in `smoke.lua`.
 
 ## Mason v2 compatibility
 
