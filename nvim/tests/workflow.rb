@@ -1,0 +1,23 @@
+require "yaml"
+
+jobs = Dir[".github/workflows/nvim*.yml"].flat_map do |path|
+  workflow = YAML.safe_load(File.read(path))
+  triggers = workflow["on"] || workflow[true] # YAML 1.1 reads on as true.
+  next [] unless triggers.is_a?(Hash) && triggers["schedule"]&.any?
+
+  workflow.fetch("jobs").values
+end
+abort "No scheduled Neovim workflow" if jobs.empty?
+
+covered = jobs.any? do |job|
+  versions = job.dig("strategy", "matrix", "nvim") || []
+  next unless (%w[v0.12.0 stable] - versions).empty?
+  next unless job.dig("strategy", "fail-fast") == false
+  next if job["continue-on-error"]
+
+  job.fetch("steps").any? do |step|
+    step["run"]&.strip == "nvim -l nvim/tests/verify.lua" && !step["continue-on-error"]
+  end
+end
+abort "Expected independent full verification on Neovim v0.12.0 and stable" unless covered
+puts "Neovim workflow tests passed"
