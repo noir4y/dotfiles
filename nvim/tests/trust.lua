@@ -209,6 +209,41 @@ for _, phase in ipairs({ "discovery", "format" }) do
   end)
   vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
 end
+
+do
+  local notify, messages = vim.notify, {}
+  vim.notify = function(message, ...)
+    if message:find("Alt-f", 1, true) then
+      table.insert(messages, message)
+    else
+      notify(message, ...)
+    end
+  end
+  local text = "const x={n:3}"
+  local function check_saved()
+    assert(not vim.bo.modified and vim.deep_equal(vim.fn.readfile(file, "b"), { text, "" }))
+  end
+  while_waiting("format", text, text, function()
+    vim.cmd.write()
+    check_saved()
+  end)
+  check_saved()
+  assert(#messages == 1 and messages[1]:find("cancel"), "Expected one Alt-f cancellation, got " .. vim.inspect(messages))
+  format("null-ls")
+  assert(vim.api.nvim_get_current_line() == "const x = {n: 3};" and vim.bo.modified)
+  assert(vim.deep_equal(vim.fn.readfile(file, "b"), { text, "" }))
+  format("null-ls")
+  vim.cmd.write()
+  while_waiting("format", input, "const x = {n: 1};", function()
+    vim.cmd.new()
+    vim.api.nvim_set_current_line("other")
+    vim.cmd.write(vim.fn.tempname())
+    vim.cmd.bwipeout()
+  end)
+  vim.notify = notify
+  assert(#messages == 1, "Unexpected Alt-f cancellation after a completed or unrelated write")
+end
+
 for _, failure in ipairs({ "fail-discovery", "timeout-discovery", "fail-format", "timeout-format" }) do
   local marker = root .. "/src/" .. failure
   vim.fn.writefile({}, marker)
