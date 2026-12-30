@@ -134,6 +134,11 @@ local function run()
 
   -- Before any plugin loads, two LSPs in either order must still get a single request.
   local a, b = { id = 1, name = "one" }, { id = 2, name = "two" }
+  local cancelled = {}
+  a.requests = {}
+  function a:cancel_request(id)
+    table.insert(cancelled, id)
+  end
   local buf = vim.api.nvim_get_current_buf()
   local get_clients = vim.lsp.get_clients
   local edit = {
@@ -152,7 +157,9 @@ local function run()
         assert(bufnr == buf and method == "textDocument/formatting")
         table.insert(requests, self.id)
         reply = callback
-        return true, 1
+        local id = #self.requests + 1
+        self.requests[id] = { type = "pending" }
+        return true, id
       end
     end
     vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
@@ -162,6 +169,7 @@ local function run()
   vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "x" })
   local old = request_format({ a, b })
   local latest = request_format({ b, a })
+  assert(vim.deep_equal(cancelled, { 1 }), "Alt-f left the previous request running")
   old(nil, { edit })
   assert(vim.api.nvim_get_current_line() == "x", "A superseded response changed the buffer")
   latest(nil, { edit })
@@ -170,6 +178,18 @@ local function run()
   vim.api.nvim_set_current_line("edited")
   stale(nil, { edit })
   assert(vim.api.nvim_get_current_line() == "edited")
+  local locked = request_format({ a, b })
+  vim.bo.modifiable = false
+  locked(nil, { edit })
+  vim.bo.modifiable = true
+  assert(vim.api.nvim_get_current_line() == "edited")
+  local abandoned = request_format({ b, a })
+  vim.lsp.get_clients = function()
+    return {}
+  end
+  vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
+  abandoned(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited", "A retry without a formatter left the previous reply active")
   vim.lsp.get_clients = get_clients
   check_leader_keys()
   assert(vim.v.errmsg == "", vim.v.errmsg)

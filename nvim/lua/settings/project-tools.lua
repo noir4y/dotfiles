@@ -90,7 +90,7 @@ function M.run_prettier(cmd, opts)
     end
   end, 3)
   local result = run(cmd, opts)
-  if result and result.code == 0 and result.signal == 0 and result.stdout ~= "" then
+  if result and result.code == 0 and result.signal == 0 then
     return result.stdout
   end
 end

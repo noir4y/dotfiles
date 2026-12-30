@@ -14,8 +14,8 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 | Immersive translation | `translation.lua` runs `:CommentTranslateToggle` in a protected file. Only the ordinary file visited next requests a translation. Starting in an ordinary file with the command or `<leader>tt` also skips protected files on entry, save and `:CommentTranslateUpdate`. |
 | LSP shortcuts | `core.lua` attaches two hover clients. Only supported shortcuts appear. Detaching the last client removes the hover shortcut and preserves a replacement mapping. |
 | Gitsigns | `smoke.lua` stages two hunks in a temporary repository and checks the index after undoing the latest stage and unstaging the current hunk. Inline deletions survive cursor movement and clear on toggle or when the file leaves its only window. |
-| Formatting | `core.lua` reverses client order and delivers late replies after a second request or an edit. `smoke.lua` presses Alt-f before and after none-ls loads and with StyLua disabled or missing. One capable client receives the request and the expected edit appears. |
-| Slow formatters | `trust.lua` holds YAML discovery or Prettier until Neovim processes another key. Cursor movement allows the result. An edit or a change of trusted project during discovery prevents stale output. Both commands can fail or time out with partial output. The buffer stays intact and the next request succeeds. |
+| Formatting | `core.lua` reverses client order and checks cancellation on retry. It delivers late replies after edits and after `nomodifiable`. `smoke.lua` presses Alt-f before and after none-ls loads and with StyLua disabled or missing. One capable client receives the request and the expected edit appears. |
+| Slow formatters | `trust.lua` holds YAML discovery or Prettier until Neovim processes another key. Cursor movement allows the result. Edits and trust changes prevent stale output. Closing the source releases both temporary buffers. Both commands can fail or time out with partial output. The buffer stays intact and the next request succeeds. |
 | Formatter defaults | `trust.lua` checks string and JSX quotes independently, four-space Lua indentation and a nested tab override. Switching trust to another directory restores single quotes and two spaces. |
 | Prettier configuration | `trust.lua` presses Alt-f with Mason and a project-local Prettier wrapper. In each directory, a top-level `prettier` setting in `package.json` takes precedence over one in `package.yaml`, followed by `.prettierrc`. Discovery skips unrelated manifests and stays within the trusted root, including symlink targets. Untrusted files use `--no-config`. If the YAML check fails, Neovim reports the error and leaves the buffer unchanged. The next attempt can retry. |
 | PHP input and output | `php.lua` formats LF and CRLF templates and compares bytes after writing. A pass-through preserves trailing blank lines with either value of `fixeol` and with `noeol nofixeol`. The test inspects stdin for a missing terminator. Errors and changes through the first valid `<?php` or `<?=` tag must leave the buffer unmodified, even with an XML declaration or a lookalike tag. |
@@ -34,12 +34,12 @@ After one warmup per terminal, the driver alternated the two versions and rotate
 
 | YAML | Delay | Cursor before | Cursor after | Edits before | Edits after |
 | --- | --- | ---: | ---: | ---: | ---: |
-| No | None | 83.6 (78.3 to 89.5) | 2.2 (1.9 to 2.7) | 82.5 (77.8 to 88.8) | 85.3 (76.1 to 88.4) |
-| Yes | None | 153.4 (151.8 to 154.8) | 7.1 (5.8 to 7.7) | 152.8 (151.1 to 154.2) | 153.6 (143.7 to 157.4) |
-| No | Lookup | 85.7 (79.6 to 86.5) | 2.4 (1.9 to 2.5) | 85.2 (79.1 to 86.0) | 85.3 (82.9 to 88.4) |
-| Yes | Lookup | 687.3 (668.6 to 696.9) | 7.0 (6.0 to 7.4) | 686.5 (668.0 to 696.2) | 683.3 (651.2 to 694.2) |
-| No | Formatter | 621.8 (618.8 to 624.5) | 2.1 (1.9 to 2.6) | 621.2 (618.3 to 623.7) | 607.2 (584.3 to 622.8) |
-| Yes | Formatter | 667.7 (661.5 to 697.8) | 6.9 (5.9 to 7.3) | 666.6 (661.0 to 697.2) | 688.0 (670.6 to 702.0) |
+| No | None | 84.4 (80.1 to 90.2) | 2.3 (1.9 to 2.8) | 83.9 (79.4 to 89.5) | 84.2 (77.0 to 85.8) |
+| Yes | None | 154.8 (150.1 to 161.4) | 7.1 (6.0 to 8.2) | 154.2 (149.6 to 160.4) | 154.2 (149.0 to 156.1) |
+| No | Lookup | 86.1 (77.1 to 91.0) | 2.4 (2.1 to 3.4) | 85.6 (76.6 to 90.5) | 85.6 (76.3 to 88.9) |
+| Yes | Lookup | 685.1 (655.5 to 693.4) | 7.1 (5.8 to 8.3) | 684.5 (654.6 to 692.7) | 681.4 (667.0 to 687.4) |
+| No | Formatter | 619.3 (589.4 to 623.5) | 2.4 (2.1 to 2.9) | 618.7 (588.8 to 622.9) | 613.0 (590.0 to 622.4) |
+| Yes | Formatter | 692.7 (668.1 to 699.2) | 7.0 (5.9 to 7.2) | 692.0 (667.5 to 698.6) | 694.1 (679.5 to 700.3) |
 
 All 84 trials displayed `const x = { n: 1 };` with one formatter call and zero failures. Separate tests forced each command to exit with status 2 or time out after it printed `partial`. Previously, a failed formatter could replace the buffer with `partial`. All four cases now retain the input and allow a successful retry.
 

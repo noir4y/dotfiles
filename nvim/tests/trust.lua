@@ -123,6 +123,7 @@ vim.fn.writefile({
   "exec " .. vim.fn.shellescape(tools.mason .. "/bin/prettier") .. ' "$@"',
 }, prettier)
 assert(vim.fn.setfperm(prettier, "rwx------") == 1)
+check_format("   ", "   ")
 check_prettier("const x = {n: 1};")
 local function while_waiting(phase, expected, action)
   local hold, started = root .. "/src/hold-" .. phase, root .. "/src/started"
@@ -147,10 +148,10 @@ while_waiting("format", "const x={n:2}", function()
   vim.api.nvim_feedkeys("0f1r2", "xt", false)
 end)
 local function check_failure(action, ...)
-  local notify, notified = vim.notify, false
+  local notify, messages = vim.notify, {}
   vim.notify = function(message, level, ...)
-    if type(message) == "string" and message:find("Prettier", 1, true) and level == vim.log.levels.ERROR then
-      notified = true
+    if message == "Formatting timed out" or (message:find("Prettier", 1, true) and level == vim.log.levels.ERROR) then
+      table.insert(messages, message)
     else
       notify(message, level, ...)
     end
@@ -158,7 +159,7 @@ local function check_failure(action, ...)
   local ok, err = pcall(action, ...)
   vim.notify = notify
   assert(ok, err)
-  assert(notified, "Missing Prettier error")
+  assert(#messages == 1, "Expected one formatting error, got " .. vim.inspect(messages))
 end
 
 check_failure(while_waiting, "discovery", input, function()
@@ -187,6 +188,18 @@ vim.fn.writefile({ '{"prettier":{"semi":false,"bracketSpacing":false}}' }, root 
 check_prettier("const x = {n: 1}")
 vim.fn.writefile({ "src/new.ts" }, root .. "/.prettierignore")
 check_prettier(input)
+
+while_waiting("format", "replacement", function()
+  local original = vim.api.nvim_get_current_buf()
+  vim.cmd.enew()
+  vim.api.nvim_set_current_line("replacement")
+  vim.api.nvim_buf_delete(original, { force = true })
+end)
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  if vim.api.nvim_buf_is_loaded(buf) and vim.bo[buf].buftype == "nofile" then
+    assert(vim.api.nvim_buf_get_lines(buf, 0, 1, false)[1] ~= input, "Formatter kept a copy of the closed buffer")
+  end
+end
 
 open_buffer(root .. "/src/view.tsx")
 local jsx = 'const x=<div title="jsx">{"js"}</div>'

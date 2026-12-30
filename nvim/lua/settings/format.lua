@@ -1,3 +1,6 @@
+local api = vim.api
+local pending = {}
+
 local function select_client(buf)
   local fallback
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf, method = "textDocument/formatting" })) do
@@ -13,46 +16,80 @@ local function select_client(buf)
   return fallback
 end
 
-local pending = {}
+local function cancel(buf)
+  local request = pending[buf]
+  if not request then
+    return
+  end
+  pending[buf] = nil
+  if not request.timer:is_closing() then
+    request.timer:close()
+  end
+  if request.client.requests[request.id] then
+    request.client:cancel_request(request.id)
+  end
+end
+
+api.nvim_create_autocmd("BufUnload", {
+  callback = function(event)
+    cancel(event.buf)
+  end,
+})
 
 local function format()
-  local buf = vim.api.nvim_get_current_buf()
+  local buf = api.nvim_get_current_buf()
+  cancel(buf)
   local client = select_client(buf)
   if not client then
     return vim.notify("No formatter available for this buffer", vim.log.levels.WARN)
   end
 
-  local name = vim.api.nvim_buf_get_name(buf)
-  local tick = vim.api.nvim_buf_get_changedtick(buf)
-  local timer, sent, id
-  timer = vim.defer_fn(function()
-    if pending[buf] == timer then
-      pending[buf] = nil
-      if client.requests[id] then
-        client:cancel_request(id)
-      end
+  local request = { client = client }
+  local name, tick = api.nvim_buf_get_name(buf), api.nvim_buf_get_changedtick(buf)
+  local function current()
+    return pending[buf] == request
+      and api.nvim_buf_is_loaded(buf)
+      and vim.bo[buf].modifiable
+      and api.nvim_buf_get_name(buf) == name
+      and api.nvim_buf_get_changedtick(buf) == tick
+  end
+
+  local params = vim.lsp.util.make_formatting_params()
+  local snapshot
+  if client.name == "null-ls" then
+    snapshot = require("settings.null-ls").snapshot(buf, params, current)
+  end
+  pending[buf] = request
+  request.timer = vim.defer_fn(function()
+    if current() then
       vim.notify("Formatting timed out", vim.log.levels.WARN)
     end
+    if pending[buf] == request then
+      cancel(buf)
+    end
   end, 5000)
-  pending[buf] = timer
+
   local function receive(err, edits)
-    if pending[buf] ~= timer then
+    if snapshot and api.nvim_buf_is_valid(snapshot) then
+      api.nvim_buf_delete(snapshot, { force = true })
+    end
+    if pending[buf] ~= request then
       return
     end
+    local apply = current()
     pending[buf] = nil
-    timer:close()
+    request.timer:close()
+    if not apply then
+      return
+    end
     if err then
       vim.notify("Formatting failed", vim.log.levels.ERROR)
-    elseif
-      edits
-      and vim.api.nvim_buf_is_loaded(buf)
-      and vim.api.nvim_buf_get_name(buf) == name
-      and vim.api.nvim_buf_get_changedtick(buf) == tick
-    then
+    elseif edits then
       vim.lsp.util.apply_text_edits(edits, buf, client.offset_encoding)
     end
   end
-  sent, id = client:request("textDocument/formatting", vim.lsp.util.make_formatting_params(), receive, buf)
+  local sent
+  sent, request.id = client:request("textDocument/formatting", params, receive, buf)
   if not sent then
     receive(true)
   end
