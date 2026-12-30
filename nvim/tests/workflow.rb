@@ -10,12 +10,18 @@ end
 abort "No scheduled Neovim workflow" if jobs.empty?
 
 covered = jobs.any? do |job|
-  versions = job.dig("strategy", "matrix", "nvim") || []
+  next if job.key?("if") && job["if"] != "github.repository == 'noir4y/dotfiles'"
+
+  matrix = job.dig("strategy", "matrix") || {}
+  excluded = matrix.fetch("exclude", []).map { |entry| entry["nvim"] }
+  versions = matrix.fetch("nvim", []) - excluded
   next unless (%w[v0.12.0 stable] - versions).empty?
   next unless job.dig("strategy", "fail-fast") == false
   next if job["continue-on-error"]
 
   job.fetch("steps").any? do |step|
+    next if step.key?("if")
+
     step["run"]&.strip == "nvim -l nvim/tests/verify.lua" && !step["continue-on-error"]
   end
 end
