@@ -270,7 +270,36 @@ local function check_idle()
   assert(not config.hover.auto and not config.immersive.enabled, "Automatic translation enabled")
 end
 
+local replace_command = ":<C-U>CommentTranslateReplace<CR>"
+
+local function check_replacement()
+  vim.cmd.new()
+  local lines = { "alpha", "bravo", "charlie" }
+  api.nvim_buf_set_lines(0, 0, -1, false, lines)
+  keys("ggV<Esc>")
+  local before = #requests
+  local ok, err = pcall(vim.cmd, "2,2CommentTranslateReplace")
+  assert(#requests == before, "Line range requested a translation")
+  assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), lines), "Line range changed the buffer")
+  assert(not ok and err:find("E481:"), "Expected E481 for a line range")
+
+  for _, action in ipairs({ "<Space>tr", replace_command }) do
+    local function replace(selection, text, result, expected)
+      api.nvim_buf_set_lines(0, 0, -1, false, { "a猫b", "c犬d" })
+      local key = "gg0" .. selection .. action
+      request(key)(result)
+      assert(last_text == text, key .. " sent the wrong selection")
+      assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), expected), key .. " replaced the wrong text")
+    end
+    replace("lv", "猫", "cat", { "acatb", "c犬d" })
+    replace("Vj", "a猫b\nc犬d", "cat\ndog", { "cat", "dog" })
+    replace("l<C-V>j", "猫\n犬", "cat\ndog", { "acatb", "cdogd" })
+  end
+  vim.cmd("bwipeout!")
+end
+
 local function check_manual(source, private)
+  check_replacement()
   vim.cmd.edit(source)
   api.nvim_win_set_cursor(0, { 1, 5 })
   for _, key in ipairs({ "<Space>th", "<Space>tc", "<Cmd>CommentTranslateHover<CR>" }) do
@@ -278,7 +307,7 @@ local function check_manual(source, private)
     assert(last_text == "sample comment", key .. " sent the wrong comment")
     hover.close()
   end
-  for _, key in ipairs({ "viw<Space>tr", "viw:CommentTranslateReplace<CR>" }) do
+  for _, key in ipairs({ "viw<Space>tr", "viw" .. replace_command }) do
     request(key)("translated")
     assert(last_text == "sample", key .. " sent the wrong selection")
     assert(api.nvim_get_current_line() == "# translated comment")
@@ -293,7 +322,7 @@ local function check_manual(source, private)
     "<Space>tc",
     "viw<Space>tr<Esc>",
     "<Cmd>CommentTranslateHover<CR>",
-    "viw:CommentTranslateReplace<CR>",
+    "viw" .. replace_command,
   }) do
     keys(key)
     assert(#requests == before, key .. " requested translation in a protected file")
