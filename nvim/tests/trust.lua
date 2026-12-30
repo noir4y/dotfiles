@@ -48,20 +48,28 @@ check_ts(mason_server, mason_ts, false)
 assert(vim.uv.fs_symlink(parent .. "/node_modules", root .. "/node_modules"))
 check_ts(mason_server, mason_ts, false)
 
-local input = "const x={n:1}"
-vim.fn.writefile({ input }, file)
-vim.cmd.edit(file)
-assert(
-  vim.wait(10000, function()
-    return #vim.lsp.get_clients({ bufnr = 0, name = "null-ls", method = "textDocument/formatting" }) > 0
-  end),
-  "Missing TypeScript formatter"
-)
-local function check_prettier(expected)
+local function open_buffer(path)
+  vim.cmd.edit(path)
+  assert(
+    vim.wait(10000, function()
+      return #vim.lsp.get_clients({ bufnr = 0, name = "null-ls", method = "textDocument/formatting" }) > 0
+    end),
+    "Missing formatter for " .. path
+  )
+end
+
+local function check_format(input, expected)
   vim.api.nvim_buf_set_lines(0, 0, -1, false, { input })
   vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
   local actual = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
   assert(actual == expected, "Expected " .. expected .. ", got " .. actual)
+end
+
+local input = "const x={n:1}"
+vim.fn.writefile({ input }, file)
+open_buffer(file)
+local function check_prettier(expected)
+  check_format(input, expected)
 end
 
 vim.fn.writefile({ "module.exports = { semi: false }" }, parent .. "/prettier.config.cjs")
@@ -135,3 +143,27 @@ vim.fn.writefile({ '{"prettier":{"semi":false,"bracketSpacing":false}}' }, root 
 check_prettier("const x = {n: 1}")
 vim.fn.writefile({ "src/new.ts" }, root .. "/.prettierignore")
 check_prettier(input)
+
+open_buffer(root .. "/src/view.tsx")
+local jsx = 'const x=<div title="jsx">{"js"}</div>'
+local defaults = "const x = <div title='jsx'>{'js'}</div>;"
+vim.fn.writefile({ "{}" }, root .. "/src/.prettierrc")
+check_format(jsx, defaults)
+vim.fn.writefile({ '{"singleQuote":false}' }, root .. "/src/.prettierrc")
+check_format(jsx, [[const x = <div title='jsx'>{"js"}</div>;]])
+vim.fn.writefile({ '{"singleQuote":false,"jsxSingleQuote":false}' }, root .. "/src/.prettierrc")
+check_format(jsx, 'const x = <div title="jsx">{"js"}</div>;')
+vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
+check_format(jsx, defaults)
+
+vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
+open_buffer(root .. "/src/main.lua")
+local lua = "local function f() return 1 end"
+local spaces = "local function f()\n  return 1\nend"
+check_format(lua, spaces)
+vim.fn.writefile({ 'indent_type = "Spaces"', "indent_width = 4" }, root .. "/stylua.toml")
+check_format(lua, "local function f()\n    return 1\nend")
+vim.fn.writefile({ 'indent_type = "Tabs"' }, root .. "/src/.stylua.toml")
+check_format(lua, "local function f()\n\treturn 1\nend")
+vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
+check_format(lua, spaces)
