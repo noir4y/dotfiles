@@ -123,6 +123,17 @@ local function check_gitsigns()
     end), "Expected " .. count .. " unstaged changes and one deletion")
   end
   changes(2)
+  local left = api.nvim_get_current_win()
+  vim.cmd("rightbelow vsplit")
+  local right = api.nvim_get_current_win()
+  for _, key in ipairs({ "r", "R" }) do
+    api.nvim_set_current_win(right)
+    keys("3G<Space>h" .. key .. "<Esc>")
+    assert(api.nvim_get_current_win() == left, "Space h followed by " .. key .. " must move left")
+    assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), vim.fn.readfile(path)), "Unexpected Git reset")
+  end
+  api.nvim_win_close(right, false)
+
   assert(vim.fn.maparg("<Space>Hs", "n", false, true).buffer == 1)
   for _, order in ipairs({
     { first = "3G", last = "12G", keep = "first", undo = "second" },
