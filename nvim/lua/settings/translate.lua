@@ -1,6 +1,6 @@
 local sensitive = require('sensitive')
 
-require('comment-translate').setup({
+local options = {
   target_language = 'ja',
   translate_service = 'google', -- 'google' or 'llm'
   hover = {
@@ -26,12 +26,12 @@ require('comment-translate').setup({
   --   timeout = 20,
   -- },
   keymaps = {
-    hover = false,
-    hover_manual = false,
-    replace = false,
+    hover = '<leader>th',
+    hover_manual = '<leader>tc',
+    replace = '<leader>tr',
     toggle = false,
   },
-})
+}
 
 local api = vim.api
 local commands = require('comment-translate.commands')
@@ -39,8 +39,6 @@ local hover = require('comment-translate.ui').hover
 local parser = require('comment-translate.parser')
 local group = api.nvim_create_augroup('ManualTranslation', { clear = true })
 local source
-
-hover.close()
 
 local function cancel()
   source = nil
@@ -99,8 +97,6 @@ local function refresh_popup()
   api.nvim_win_set_config(popup, opts)
 end
 
--- The plugin's deferred reposition closes the popup if the original column changed.
-api.nvim_clear_autocmds({ group = 'CommentTranslateHover', event = 'WinScrolled' })
 api.nvim_create_autocmd({ 'WinScrolled', 'VimResized' }, {
   group = group,
   callback = function(event)
@@ -178,14 +174,6 @@ local function request_hover()
   end)
 end
 
-api.nvim_create_user_command('CommentTranslateHover', request_hover, { desc = 'Translate comment/string at cursor' })
-for _, action in ipairs({ 'hover', 'hover-manual' }) do
-  vim.keymap.set('n', '<Plug>(comment-translate-' .. action .. ')', request_hover, {
-    silent = true,
-    desc = 'Comment Translate: ' .. action,
-  })
-end
-
 api.nvim_create_autocmd({ 'BufReadPost', 'BufNewFile' }, {
   group = group,
   callback = function(event)
@@ -236,17 +224,42 @@ api.nvim_create_autocmd({ 'BufNew', 'BufFilePost' }, {
   end,
 })
 
-local function manual(mode, key, action)
-  vim.keymap.set(mode, key, function()
+local function guarded(action)
+  return function()
     if is_sensitive(0) then
       vim.notify('Translation disabled for sensitive files', vim.log.levels.WARN)
-      return ''
+      return
     end
-    return '<Plug>(comment-translate-' .. action .. ')'
-  end, { expr = true, desc = 'Comment Translate: ' .. action })
+    action()
+  end
 end
 
-manual('n', '<leader>th', 'hover')
-manual('n', '<leader>tc', 'hover-manual')
-manual('x', '<leader>tr', 'replace')
-manual('n', '<leader>tt', 'toggle')
+local function setup()
+  require('comment-translate').setup(options)
+  dismiss()
+  -- The plugin's deferred reposition closes the popup if the original column changed.
+  api.nvim_clear_autocmds({ group = 'CommentTranslateHover', event = 'WinScrolled' })
+
+  local translate = guarded(request_hover)
+  api.nvim_create_user_command('CommentTranslateHover', translate, { desc = 'Translate comment/string at cursor' })
+  for _, action in ipairs({ 'hover', 'hover-manual' }) do
+    vim.keymap.set('n', '<Plug>(comment-translate-' .. action .. ')', translate, {
+      silent = true,
+      desc = 'Comment Translate: ' .. action,
+    })
+  end
+
+  local replace = guarded(commands.replace_selection)
+  api.nvim_create_user_command('CommentTranslateReplace', replace, {
+    range = true,
+    desc = 'Replace selected text with translation',
+  })
+  vim.keymap.set('x', '<Plug>(comment-translate-replace)', replace, {
+    silent = true,
+    desc = 'Comment Translate: Replace selection',
+  })
+end
+
+setup()
+api.nvim_create_user_command('CommentTranslateSetup', setup, { desc = 'Reapply translation settings' })
+vim.keymap.set('n', '<leader>tt', guarded(commands.toggle_immersive), { desc = 'Comment Translate: toggle' })

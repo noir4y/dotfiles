@@ -153,15 +153,19 @@ Neovim uses Mason by default. To use a reviewed project's TypeScript, Prettier a
 
 With `Alt-f`, Prettier defaults to single quotes for strings and JSX attributes. StyLua defaults to two spaces. In a trusted project, Prettier honors `singleQuote` and `jsxSingleQuote` independently. If the project has a `stylua.toml` or `.stylua.toml`, StyLua uses that file and its own defaults for omitted options. Without a StyLua file, EditorConfig can still set the indentation.
 
-Translation sends text to Google. Use `<leader>th` or `<leader>tc` at the cursor and `<leader>tr` on a selection. Moving to code or switching buffers dismisses a manual popup. Automatic hover stays off.
+Translation sends text to Google. Use `<leader>th`, `<leader>tc` or `:CommentTranslateHover` at the cursor. To replace a selection, use `<leader>tr` or `:CommentTranslateReplace`. Moving to code or switching buffers dismisses a manual popup.
+
+In protected files, these shortcuts and commands leave the text unchanged and send no requests. `:CommentTranslateSetup` reapplies these protections and keeps automatic hover off.
 
 Immersive translation starts off. Use `<leader>tt` in an ordinary file or run `:CommentTranslateToggle` to toggle it across buffers. It skips protected files on entry, on save and on `:CommentTranslateUpdate`.
 
-The manual commands `:CommentTranslateHover` and `:CommentTranslateReplace` bypass the shortcut check and can send protected text. `:CommentTranslateSetup` restores the plugin's unguarded shortcuts and automatic hover. After that reset, even pausing on protected text can send it to Google.
-
-Common secret filenames listed in `nvim/lua/sensitive.lua` opt out of write backups, automatic clipboard sharing and translation shortcuts. Saving an unnamed buffer as `.env` stops automatic sharing immediately. When leaving a protected file for another window, sharing resumes on user input or when Neovim waits for input. Scripted yanks during the switch can stay local.
+Common secret filenames listed in `nvim/lua/sensitive.lua` opt out of write backups, automatic clipboard sharing and translation. Saving an unnamed buffer as `.env` stops automatic sharing immediately. When leaving a protected file for another window, sharing resumes on user input or when Neovim waits for input. Scripted yanks during the switch can stay local.
 
 Swap, persistent undo and automatic Copilot attachment stay disabled for the life of a buffer that held a sensitive file, even after a rename. A temporary buffer created only to exchange names during `:saveas` returns to its ordinary settings. Detection depends on filenames. Existing history and previously shared data are left intact.
+
+With the default settings, run `nvim .env.local` as usual. A yank or deletion that triggers `TextYankPost` in a protected buffer stops ShaDa writes for the rest of the session. You can still paste across buffers. Even if you switch to an ordinary file, Neovim skips all new ShaDa history on exit. Previously saved registers and history remain intact.
+
+Explicit `-i`, `'shada'` or `'shadafile'` settings take precedence and may save protected text. Scripts that call `setreg()` or suppress `TextYankPost` bypass this check. To skip ShaDa reads and writes from startup, use a separate session with `nvim -i NONE .env.local`.
 
 ### Verification
 
