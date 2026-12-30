@@ -141,7 +141,7 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 
 ## Neovim
 
-- In Insert mode, press `Ctrl-a` to open completion. Without an explicit selection, Enter keeps your text and starts a new line. After Tab or Shift-Tab inserts a candidate, Enter keeps that text and closes the menu without a newline. Use `Ctrl-y` to confirm or `Ctrl-e` to restore what you typed.
+- In Insert mode, press `Ctrl-a` to open completion. Use Down or Tab to preview the next candidate and Up or Shift-Tab to preview the previous one. With no selection, Enter keeps your text and starts a new line. With a selection, Enter keeps the preview and closes the menu without a newline. Use `Ctrl-y` to confirm and apply any additional edits or `Ctrl-e` to restore what you typed.
 - Use `Alt-f` to format with one provider. Neovim prefers StyLua, Prettier or PHPCBF and falls back to a language server that supports formatting, even in unnamed buffers.
 - You can move the cursor while the formatter runs. Neovim discards the result if you edit the text, rename the buffer, change the filetype or switch trusted projects. Press `Alt-f` again to format your changes. Wait for the edits to appear before saving.
 - PHP formatting requires PHP CLI and PHPCBF. Intelephense formatting is disabled. Templates use LF internally and keep the buffer's line endings on write. EditorConfig controls whitespace on save.
