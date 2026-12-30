@@ -183,6 +183,23 @@ local function run()
   locked(nil, { edit })
   vim.bo.modifiable = true
   assert(vim.api.nvim_get_current_line() == "edited")
+  local name = vim.fn.tempname() .. ".ts"
+  vim.cmd.file(name)
+  vim.bo.filetype = "typescript"
+  local renamed = request_format({ a, b })
+  vim.cmd.file(name .. ".bak")
+  vim.cmd.file(name)
+  renamed(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited", "A reply survived a round-trip rename")
+  local retyped = request_format({ a, b })
+  vim.bo.filetype = "markdown"
+  vim.bo.filetype = "typescript"
+  retyped(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited", "A reply survived a round-trip filetype change")
+  local silent = request_format({ a, b })
+  vim.cmd("noautocmd setlocal filetype=markdown")
+  silent(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited", "The old filetype's formatter changed the buffer")
   local abandoned = request_format({ b, a })
   vim.lsp.get_clients = function()
     return {}

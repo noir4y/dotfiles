@@ -35,7 +35,7 @@ local function cancel(buf)
   end
 end
 
-api.nvim_create_autocmd("BufUnload", {
+api.nvim_create_autocmd({ "BufUnload", "BufFilePost", "FileType" }, {
   callback = function(event)
     cancel(event.buf)
   end,
@@ -50,13 +50,14 @@ local function format()
   end
 
   local request = { client = client }
-  local version = trust_version()
+  local version, filetype = trust_version(), vim.bo[buf].filetype
   local name, tick = api.nvim_buf_get_name(buf), api.nvim_buf_get_changedtick(buf)
   local function current()
     return pending[buf] == request
       and trust_version() == version
       and api.nvim_buf_is_loaded(buf)
       and vim.bo[buf].modifiable
+      and vim.bo[buf].filetype == filetype
       and api.nvim_buf_get_name(buf) == name
       and api.nvim_buf_get_changedtick(buf) == tick
   end
