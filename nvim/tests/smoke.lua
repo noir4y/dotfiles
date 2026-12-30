@@ -378,13 +378,16 @@ local function run()
   end
   check_language("test.ts", { 'const x: string="hi"' }, "ts_ls", { "const x: string = 'hi';" })
   local ts = vim.lsp.get_clients({ bufnr = 0, name = "ts_ls" })[1]
-  assert(vim.fn.maparg("gn", "n") ~= "")
-  vim.keymap.set("n", "ge", vim.diagnostic.open_float, { buf = 0 })
+  for _, key in ipairs({ "gn", "ga", "ge" }) do
+    assert(vim.fn.maparg(key, "n") == "", "ts_ls overrides built-in " .. key)
+  end
+  assert(vim.fn.maparg("<C-]>", "n", false, true).buffer == 1)
+  vim.keymap.set("n", "<C-]>", vim.lsp.buf.definition, { buf = 0 })
   vim.cmd.luafile(vim.fs.joinpath(tests, "../lua/keymaps.lua"))
-  assert(vim.fn.maparg("gn", "n") ~= "")
+  assert(vim.fn.maparg("gh", "n") ~= "")
   vim.lsp.buf_detach_client(0, ts.id)
-  assert(vim.fn.maparg("gn", "n") == "" and vim.fn.maparg("gh", "n") == "")
-  assert(vim.fn.maparg("ge", "n", false, true).callback == vim.diagnostic.open_float)
+  assert(vim.fn.maparg("gh", "n") == "")
+  assert(vim.fn.maparg("<C-]>", "n", false, true).callback == vim.lsp.buf.definition)
   check_language("test.lua", { "local x=2", "return x" }, "lua_ls", { "local x = 2", "return x" })
   require("null-ls").disable("stylua")
   api.nvim_buf_set_lines(0, 0, 1, false, { "local x=3" })
