@@ -91,23 +91,31 @@ local function check_lsp_keys()
   vim.lsp.get_clients = function()
     return clients
   end
+  local function check_builtin_keys()
+    for _, key in ipairs({ "gn", "ga", "ge" }) do
+      assert(vim.fn.maparg(key, "n") == "", "LSP overrides built-in " .. key)
+    end
+  end
   local function event(name, id)
     vim.api.nvim_exec_autocmds(name, { data = { client_id = id } })
+    check_builtin_keys()
   end
 
+  check_builtin_keys()
   assert(vim.fn.maparg("gh", "n") == "")
   event("LspAttach", 1)
-  assert(vim.fn.maparg("gh", "n", false, true).buffer == 1 and vim.fn.maparg("gn", "n") == "")
-  clients[2] = { id = 2, name = "two", supports_method = hover }
+  assert(vim.fn.maparg("gh", "n", false, true).buffer == 1 and vim.fn.maparg("<C-]>", "n") == "")
+  clients[2] = { id = 2, name = "two", supports_method = function() return true end }
   event("LspAttach", 2)
+  assert(vim.fn.maparg("<C-]>", "n", false, true).buffer == 1)
+  vim.keymap.set("n", "<C-]>", "<Nop>", { buf = 0 })
   event("LspDetach", 2)
   clients[2] = nil
   assert(vim.fn.maparg("gh", "n") ~= "", "First hover client is still attached")
-  vim.keymap.set("n", "ge", "<Nop>", { buf = 0 })
   event("LspDetach", 1)
   vim.lsp.get_clients = get_clients
   assert(vim.fn.maparg("gh", "n") == "", "Hover survived the last detach")
-  assert(vim.fn.maparg("ge", "n") == "<Nop>", "Detach removed another mapping")
+  assert(vim.fn.maparg("<C-]>", "n") == "<Nop>", "Detach removed another mapping")
 end
 
 local function run()

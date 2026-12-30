@@ -1,0 +1,80 @@
+name: Neovim integration
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/nvim-integration.yml'
+      - 'nvim/tests/*.lua'
+      - 'nvim/lazy-lock.json'
+      - 'nvim/lua/plugins.lua'
+      - 'nvim/lua/settings/treesitter.lua'
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    if: github.repository == 'noir4y/dotfiles'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        nvim: [v0.12.0, stable]
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - name: Install Neovim
+        id: release
+        working-directory: ${{ runner.temp }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ matrix.nvim }}
+        run: |
+          endpoint="tags/$RELEASE"
+          if [[ "$RELEASE" == stable ]]; then endpoint=latest; fi
+          gh api "repos/neovim/neovim/releases/$endpoint" > release.json
+          tag=$(jq -er .tag_name release.json)
+          digest=$(jq -er '.assets[] | select(.name == "nvim-linux-x86_64.tar.gz") | .digest' release.json)
+          curl -fsSL --proto '=https' -o nvim.tar.gz \
+            "https://github.com/neovim/neovim/releases/download/$tag/nvim-linux-x86_64.tar.gz"
+          echo "${digest#sha256:}  nvim.tar.gz" | sha256sum --check
+          tar -xzf nvim.tar.gz
+          echo "$RUNNER_TEMP/nvim-linux-x86_64/bin" >> "$GITHUB_PATH"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          ./nvim-linux-x86_64/bin/nvim --version
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Set up the integration environment
+        working-directory: ${{ runner.temp }}
+        run: |
+          php --version
+          curl -fsSL --proto '=https' -o tree-sitter.gz \
+            https://github.com/tree-sitter/tree-sitter/releases/download/v0.27.3/tree-sitter-linux-x64.gz
+          echo '7e2749220beb2aa6cfdde777b71539bd6dfbbcaf6ad5ecf5c2fe19eeeabb2c6e  tree-sitter.gz' | sha256sum --check
+          gunzip tree-sitter.gz
+          chmod +x tree-sitter
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+          mkdir "$RUNNER_TEMP/nvim-home"
+          echo "HOME=$RUNNER_TEMP/nvim-home" >> "$GITHUB_ENV"
+          echo "XDG_DATA_HOME=$RUNNER_TEMP/nvim-data" >> "$GITHUB_ENV"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: dependencies
+        with:
+          path: ${{ runner.temp }}/nvim-data/nvim
+          key: nvim-${{ runner.os }}-${{ runner.arch }}-${{ steps.release.outputs.tag }}-${{ hashFiles('.github/workflows/nvim-integration.yml', 'nvim/tests/prepare.lua', 'nvim/lazy-lock.json', 'nvim/lua/plugins.lua', 'nvim/lua/settings/treesitter.lua') }}
+      - name: Install locked plugins, parsers and Mason tools
+        if: steps.dependencies.outputs.cache-hit != 'true'
+        run: nvim -l nvim/tests/prepare.lua
+      - name: Report dependency versions
+        run: |
+          sha256sum nvim/lazy-lock.json
+          grep -H . "$XDG_DATA_HOME"/nvim/site/parser-info/*.revision
+          jq -er .source.id "$XDG_DATA_HOME"/nvim/mason/packages/*/mason-receipt.json
+      - name: Run all Neovim tests
+        run: nvim -l nvim/tests/verify.lua

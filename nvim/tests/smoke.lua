@@ -156,6 +156,37 @@ local function check_gitsigns()
   deleted(0)
 end
 
+local function check_completion()
+  vim.cmd.enew()
+  keys("iapplefruit")
+  local cmp = require("cmp")
+  vim.keymap.set("i", "<Plug>(QueueEnter)", function()
+    -- nvim-cmp queues Tab's edit. Enter must follow that edit in the input queue.
+    api.nvim_feedkeys(vim.keycode("<CR><Plug>(CheckClosed)x<Esc>"), "t", false)
+  end, { buffer = true })
+
+  local function enter(selection, expected)
+    local ready, closed
+    vim.keymap.set("i", "<Plug>(WaitForCompletion)", function()
+      ready = vim.wait(2000, cmp.visible)
+        and cmp.get_entries()[1].completion_item.label == "applefruit"
+        and not cmp.get_selected_entry()
+    end, { buffer = true })
+    vim.keymap.set("i", "<Plug>(CheckClosed)", function()
+      closed = not cmp.visible()
+    end, { buffer = true })
+    api.nvim_buf_set_lines(0, 1, -1, false, { "  ap" })
+    keys("GA<C-a><Plug>(WaitForCompletion)" .. selection .. "<Plug>(QueueEnter)")
+    assert(ready, "Expected an unselected applefruit completion")
+    assert(closed, "Enter left the completion menu open")
+    local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+    assert(vim.deep_equal(lines, expected), "Unexpected lines after Enter: " .. vim.inspect(lines))
+  end
+  enter("<Tab>", { "applefruit", "  applefruitx" })
+  enter("", { "applefruit", "  ap", "  x" })
+  vim.cmd("bwipeout!")
+end
+
 local function check_tabline()
   local original_columns = vim.o.columns
   vim.o.columns = 120
@@ -321,6 +352,7 @@ local function run()
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
   vim.cmd.cd(dir)
+  check_completion()
   expect_notification("No formatter available", keys, "<A-f>")
   assert(not package.loaded["settings.null-ls"], "Formatting an empty buffer loaded none-ls")
   -- FileType can start an LSP before BufReadPre or BufNewFile loads none-ls.
@@ -405,13 +437,16 @@ local function run()
   end
   check_language("test.ts", { 'const x: string="hi"' }, "ts_ls", { "const x: string = 'hi';" })
   local ts = vim.lsp.get_clients({ bufnr = 0, name = "ts_ls" })[1]
-  assert(vim.fn.maparg("gn", "n") ~= "")
-  vim.keymap.set("n", "ge", vim.diagnostic.open_float, { buf = 0 })
+  for _, key in ipairs({ "gn", "ga", "ge" }) do
+    assert(vim.fn.maparg(key, "n") == "", "ts_ls overrides built-in " .. key)
+  end
+  assert(vim.fn.maparg("<C-]>", "n", false, true).buffer == 1)
+  vim.keymap.set("n", "<C-]>", vim.lsp.buf.definition, { buf = 0 })
   vim.cmd.luafile(vim.fs.joinpath(tests, "../lua/keymaps.lua"))
-  assert(vim.fn.maparg("gn", "n") ~= "")
+  assert(vim.fn.maparg("gh", "n") ~= "")
   vim.lsp.buf_detach_client(0, ts.id)
-  assert(vim.fn.maparg("gn", "n") == "" and vim.fn.maparg("gh", "n") == "")
-  assert(vim.fn.maparg("ge", "n", false, true).callback == vim.diagnostic.open_float)
+  assert(vim.fn.maparg("gh", "n") == "")
+  assert(vim.fn.maparg("<C-]>", "n", false, true).callback == vim.lsp.buf.definition)
   check_language("test.lua", { "local x=2", "return x" }, "lua_ls", { "local x = 2", "return x" })
   require("null-ls").disable("stylua")
   api.nvim_buf_set_lines(0, 0, 1, false, { "local x=3" })

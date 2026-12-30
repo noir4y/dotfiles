@@ -4,6 +4,7 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 
 | Boundary | Regression check and observable outcome |
 | --- | --- |
+| Scheduled CI | In a trusted checkout, `ruby nvim/tests/workflow.rb` checks that both releases require the full verifier. It runs the release selection in a temporary directory with a stub `gh` and checks both API paths offline. |
 | Plugin versions | `nvim -l nvim/tests/lock.lua` simulates multiple mismatches offline. The full verifier must report each plugin's locked commit and installed HEAD before integration tests run. |
 | Clipboard ownership | `privacy.lua` yanks after the first `:write .env`, background reloads, renames and temporary window switches. It checks scripted yanks before input, typed keys and `SafeState`. `smoke.lua` opens nvim-tree without taking focus. |
 | ShaDa registers | `verify.lua --core` starts separate processes with ShaDa enabled. After a protected yank, register 0 restores the previous ordinary yank on restart, even after a buffer switch. Explicit `-i` and `'shada'` settings still control persistence. |
@@ -12,7 +13,8 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 | Buffer history | `privacy.lua` checks swap before reading a reopened file. After `:saveas`, it checks swap, undo files and Copilot eligibility for both a name-only placeholder and a buffer with sensitive history. |
 | Manual translation | `translation.lua` uses a stub provider and a real popup. The shortcuts and `:CommentTranslateHover` preserve the popup and pending requests across background splits, an unfocused tree and the F9 debugger layout. Replies received during a background command wait for focus to return. Scrolling keeps the popup clear of the cursor. Resizing restores the text width up to 80% of the editor width. Closing the popup, leaving the source or reloading it cancels stale replies. The tests also cover a new request in another split, terminal focus and settings reloads. Before and after `:CommentTranslateSetup`, hover and replacement shortcuts and commands translate ordinary text but leave protected text unchanged and send no requests for it. Idle events send no requests. Movement without a popup skips parsing. |
 | Immersive translation | `translation.lua` runs `:CommentTranslateToggle` in a protected file. Only the ordinary file visited next requests a translation. Starting in an ordinary file with the command or `<leader>tt` also skips protected files on entry, save and `:CommentTranslateUpdate`. |
-| LSP shortcuts | `core.lua` attaches two hover clients. Only supported shortcuts appear. Detaching the last client removes the hover shortcut and preserves a replacement mapping. |
+| LSP shortcuts | `core.lua` checks that `gn`, `ga`, and `ge` stay unmapped as two clients attach and detach. Only supported shortcuts appear. The last detach removes `gh` and preserves a replacement for `Ctrl-]`. `smoke.lua` checks the three built-in keys with `ts_ls` and verifies that the replacement survives a configuration reload and detach. |
+| Insert completion | `smoke.lua` opens completion with Ctrl-a. With no selection, Enter closes the menu, keeps `ap` and starts one indented line. After Tab, Enter closes the menu and keeps `applefruit` on the same line. |
 | Gitsigns | `smoke.lua` stages two hunks in a temporary repository and checks the index after undoing the latest stage and unstaging the current hunk. Inline deletions survive cursor movement and clear on toggle or when the file leaves its only window. |
 | Formatting | `core.lua` reverses client order and checks cancellation on retry. Late replies cannot change the buffer after edits, a filetype change or `nomodifiable`. Renaming a buffer cancels the request even if the original name returns. `smoke.lua` presses Alt-f before and after none-ls loads and with StyLua disabled or missing. One capable client receives the request and the expected edit appears. |
 | Slow formatters | `trust.lua` holds YAML discovery, Prettier or StyLua until Neovim processes another key. Cursor movement allows the result. On Unix, a retry stops the previous wrapper and its child process. Editing during discovery stops the search before the next manifest. Switching trusted projects during discovery or formatting discards the result. Closing the source releases both temporary buffers. |
@@ -43,6 +45,14 @@ After one warmup per terminal, the driver alternated the two versions and rotate
 | Yes | Formatter | 693.6 (691.3 to 697.5) | 7.1 (6.1 to 8.4) | 693.0 (690.6 to 696.8) | 697.5 (661.9 to 701.0) |
 
 All 84 trials displayed `const x = { n: 1 };` with one formatter call and zero failures. Separate tests forced each command to exit with status 2 or time out after it printed `partial`. Previously, a failed formatter could replace the buffer with `partial`. All four cases now retain the input and allow a successful retry.
+
+## Check the integration workflow
+
+The [integration workflow](../../.github/workflows/nvim-integration.yml) also runs on pushes to this repository that change the workflow, Lua tests or dependency setup. It prepares the locked Git checkouts, waits for the configured Tree-sitter parsers and installs seven tools from a pinned Mason registry. It uses a disposable home directory. The verifier runs in a separate step with synthetic files and a stub translation provider.
+
+1. Push a setup change on a trusted test branch to start with an empty cache. Check the Neovim version and the core, privacy, ShaDa, smoke and directory messages in each job.
+2. Rerun the same commit and confirm a cache hit with the same versions and results.
+3. Temporarily add `assert(false, "forced smoke failure")` at the start of `run()` in `smoke.lua`. Push the change and confirm that the verification step fails. Remove the assertion.
 
 ## Restore locked plugins
 
