@@ -147,7 +147,9 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 - Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in directory listing, it keeps handling `:edit` on directories even after the tree opens.
 - On Neovim 0.12, nvim-tree handles directories once loaded. If you start in a directory, the first toggle uses it as the window's working directory. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.
 - On 0.12, reopening the tree follows the current file and keeps a selected subtree for files inside it. For a new file, it honors `:cd` and `:lcd`. Use `:NvimTreeToggle .` to show the working directory even when the current file is elsewhere.
-- Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help. LSP shortcuts such as `gh` and `gn` are buffer-local.
+- Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help.
+- In Normal mode, `gn` selects the next search match, `ga` shows the character code, and `ge` moves to the end of the previous word. These commands stay the same when an LSP client attaches or detaches.
+- Use `grn` to rename a symbol, `gra` for code actions, and `Ctrl-w d` to show diagnostics under the cursor. The shortcuts for hover (`gh`) and definition (`Ctrl-]`) are buffer-local when a client supports them.
 - Xdebug listens on `127.0.0.1:9003` while debugging. For containers, set `NVIM_XDEBUG_HOST` to a specific host interface reachable from the container.
 
 ### Project tools and privacy
@@ -179,7 +181,9 @@ nvim -l nvim/tests/verify.lua --core
 nvim -l nvim/tests/verify.lua
 ```
 
-The offline `--core` check needs Git and Neovim 0.12 or newer. It checks Lua syntax, literal imports under `settings.*` and `dap.*`, required test files, initialization before plugin loading, LSP selection and privacy with a simulated clipboard. GitHub Actions runs this check on Neovim 0.12.0 for changes to the configuration.
+The offline `--core` check needs Git and Neovim 0.12 or newer. It checks Lua syntax, literal imports under `settings.*` and `dap.*`, required test files, initialization before plugin loading, LSP selection and privacy with a simulated clipboard. For configuration changes, [offline CI](.github/workflows/nvim.yml) runs this check and `lock.lua` on Neovim 0.12.0.
+
+The [integration workflow](.github/workflows/nvim-integration.yml) runs the full command weekly on Neovim 0.12.0 and the latest stable release. You can also run it manually from the Actions tab on a trusted branch.
 
 The full command also starts Neovim with the locked plugins and runs `smoke.lua` for manual translation, PHP formatting and project trust. A second process runs `directory.lua` with a directory as its startup argument. It requires the matching local lazy.nvim plugin checkouts, installed Tree-sitter parsers, Mason tools, PHP CLI, Node.js and the PHP debug adapter. It exports the pinned plugin sources, reuses installed tools and simulates translation responses. It exercises the local toolchain, so run it only on a checkout you trust. See the [regression checks](nvim/tests/README.md) for the operations covered.
 
