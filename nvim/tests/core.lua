@@ -192,7 +192,19 @@ local function run()
   vim.bo.modifiable = true
   assert(vim.api.nvim_get_current_line() == "edited")
   local name = vim.fn.tempname() .. ".ts"
-  vim.cmd.file(name)
+  local superseded = request_format({ a, b })
+  local saving = request_format({ a, b })
+  vim.cmd.write(name)
+  superseded(nil, { edit })
+  saving(nil, { edit })
+  assert(
+    vim.wait(1000, function()
+      local _, notices = vim.fn.execute("messages"):gsub("Alt%-f", "")
+      return notices == 1
+    end),
+    "Expected one Alt-f notification on first write"
+  )
+  assert(vim.api.nvim_get_current_line() == "edited" and not vim.bo.modified)
   vim.bo.filetype = "typescript"
   local renamed = request_format({ a, b })
   vim.cmd.file(name .. ".bak")
