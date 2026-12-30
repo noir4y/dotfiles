@@ -79,6 +79,22 @@ local function check_format(provider, expected)
   assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), expected), "Unexpected edits from " .. provider)
 end
 
+local function check_snapshot()
+  local source, params = api.nvim_get_current_buf(), { textDocument = {} }
+  local deprecate, deprecated = vim.deprecate, false
+  vim.deprecate = function(name, ...)
+    deprecated = deprecated or name == "vim.uri_from_bufnr"
+    return deprecate(name, ...)
+  end
+  local copy = require("settings.null-ls").snapshot(source, params)
+  vim.deprecate = deprecate
+  local to_buf = vim.uri and vim.uri.to_buf or vim.uri_to_bufnr
+  assert(copy ~= source and to_buf(params.textDocument.uri) == copy, "Expected the URI to resolve to the snapshot")
+  assert(params.bufnr == source, "Expected project tools to use the source buffer")
+  api.nvim_buf_delete(copy, { force = true })
+  assert(not deprecated, "Alt-f snapshot used deprecated vim.uri_from_bufnr")
+end
+
 local function check_language(file, source, server, expected)
   vim.fn.writefile(source, file)
   vim.cmd.edit(file)
@@ -464,6 +480,7 @@ local function run()
   assert(vim.fn.maparg("gh", "n") == "")
   assert(vim.fn.maparg("<C-]>", "n", false, true).callback == vim.lsp.buf.definition)
   check_language("test.lua", { "local x=2", "return x" }, "lua_ls", { "local x = 2", "return x" })
+  check_snapshot()
   require("null-ls").disable("stylua")
   api.nvim_buf_set_lines(0, 0, 1, false, { "local x=3" })
   check_format("lua_ls", { "local x = 3", "return x" })
