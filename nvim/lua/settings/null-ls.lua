@@ -207,7 +207,7 @@ local function snapshot(buf, params)
   api.nvim_buf_call(copy, function()
     vim.cmd.setlocal({ args = { "filetype=" .. vim.bo[buf].filetype }, mods = { noautocmd = true } })
   end)
-  params.textDocument.uri = vim.uri_from_bufnr(copy)
+  params.textDocument.uri = vim.uri and vim.uri.from_buf(copy) or vim.uri_from_bufnr(copy)
   params.bufnr = buf
   return copy
 end
