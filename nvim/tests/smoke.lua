@@ -129,6 +129,37 @@ local function check_gitsigns()
   deleted(0)
 end
 
+local function check_completion()
+  vim.cmd.enew()
+  keys("iapplefruit")
+  local cmp = require("cmp")
+  vim.keymap.set("i", "<Plug>(QueueEnter)", function()
+    -- nvim-cmp queues Tab's edit. Enter must follow that edit in the input queue.
+    api.nvim_feedkeys(vim.keycode("<CR><Plug>(CheckClosed)x<Esc>"), "t", false)
+  end, { buffer = true })
+
+  local function enter(selection, expected)
+    local ready, closed
+    vim.keymap.set("i", "<Plug>(WaitForCompletion)", function()
+      ready = vim.wait(2000, cmp.visible)
+        and cmp.get_entries()[1].completion_item.label == "applefruit"
+        and not cmp.get_selected_entry()
+    end, { buffer = true })
+    vim.keymap.set("i", "<Plug>(CheckClosed)", function()
+      closed = not cmp.visible()
+    end, { buffer = true })
+    api.nvim_buf_set_lines(0, 1, -1, false, { "  ap" })
+    keys("GA<C-a><Plug>(WaitForCompletion)" .. selection .. "<Plug>(QueueEnter)")
+    assert(ready, "Expected an unselected applefruit completion")
+    assert(closed, "Enter left the completion menu open")
+    local lines = api.nvim_buf_get_lines(0, 0, -1, false)
+    assert(vim.deep_equal(lines, expected), "Unexpected lines after Enter: " .. vim.inspect(lines))
+  end
+  enter("<Tab>", { "applefruit", "  applefruitx" })
+  enter("", { "applefruit", "  ap", "  x" })
+  vim.cmd("bwipeout!")
+end
+
 local function check_tabline()
   local original_columns = vim.o.columns
   vim.o.columns = 120
@@ -294,6 +325,7 @@ local function run()
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
   vim.cmd.cd(dir)
+  check_completion()
   expect_notification("<A-f>", "No formatter available")
   assert(not package.loaded["settings.null-ls"], "Formatting an empty buffer loaded none-ls")
   -- FileType can start an LSP before BufReadPre or BufNewFile loads none-ls.
