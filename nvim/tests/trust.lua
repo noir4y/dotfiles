@@ -1,6 +1,16 @@
 -- Called by smoke.lua in a dedicated process. Use one config across starts, as :lsp restart does.
 local format = ...
 local tools = require("settings.project-tools")
+local exit_code
+assert(tools.start_formatter({ "sleep", "0.25" }, { timeout = 50 }, {}, function(result)
+  exit_code = result.code
+end))
+vim.system({ "sleep", "0.45" }):wait()
+assert(vim.wait(1000, function()
+  return exit_code ~= nil
+end))
+assert(exit_code == 124, "A synchronous wait let a formatter miss its deadline")
+
 local tmp = vim.fn.tempname()
 vim.fn.mkdir(tmp, "p")
 local parent = assert(vim.uv.fs_realpath(tmp))

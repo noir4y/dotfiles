@@ -116,10 +116,12 @@ function M.start_formatter(cmd, opts, request, on_exit)
       process:kill(signal)
     end
   end
-  timer = vim.defer_fn(function()
+  timer = assert(vim.uv.new_timer())
+  timer:start(timeout, 0, function()
     stop("sigkill")
+    timer:close()
     timer = nil
-  end, timeout)
+  end)
   if request.on_spawn then
     request.on_spawn(function()
       stop("sigterm")
