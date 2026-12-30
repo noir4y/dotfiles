@@ -143,7 +143,9 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 
 - Use `Alt-f` to format with one provider. Neovim prefers StyLua, Prettier or PHPCBF and falls back to a language server that supports formatting, even in unnamed buffers.
 - PHP formatting requires PHP CLI and PHPCBF. Intelephense formatting is disabled. Templates use LF internally and keep the buffer's line endings on write. EditorConfig controls whitespace on save.
-- Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in directory listing, it keeps handling `:edit` on directories even after the tree opens. On Neovim 0.12, nvim-tree handles directories once loaded. If you start in a directory, the first toggle uses it as the window's working directory.
+- Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in directory listing, it keeps handling `:edit` on directories even after the tree opens.
+- On Neovim 0.12, nvim-tree handles directories once loaded. If you start in a directory, the first toggle uses it as the window's working directory. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.
+- On 0.12, reopening the tree follows the current file and keeps a selected subtree for files inside it. For a new file, it honors `:cd` and `:lcd`. Use `:NvimTreeToggle .` to show the working directory even when the current file is elsewhere.
 - Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help. LSP shortcuts such as `gh` and `gn` are buffer-local.
 - Xdebug listens on `127.0.0.1:9003` while debugging. For containers, set `NVIM_XDEBUG_HOST` to a specific host interface reachable from the container.
 
