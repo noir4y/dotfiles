@@ -145,8 +145,9 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 - Use `Alt-f` to format with one provider. Neovim prefers StyLua, Prettier or PHPCBF and falls back to a language server that supports formatting, even in unnamed buffers.
 - You can move the cursor while the formatter runs. Neovim discards the result if you edit the text, rename the buffer, change the filetype or switch trusted projects. Press `Alt-f` again to format your changes. Wait for the edits to appear before saving.
 - PHP formatting requires PHP CLI and PHPCBF. Intelephense formatting is disabled. Templates use LF internally and keep the buffer's line endings on write. EditorConfig controls whitespace on save.
-- Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in directory listing, it keeps handling `:edit` on directories even after the tree opens.
-- On Neovim 0.12, nvim-tree handles directories once loaded. If you start in a directory, the first toggle uses it as the window's working directory. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.
+- `nvim subdir` shows the directory immediately. From that view, `:edit demo.lua` opens `subdir/demo.lua`. The global working directory stays where you started Neovim.
+- On Neovim 0.12, nvim-tree opens for a directory argument and sets the window's working directory. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.
+- Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in read-only listing, it handles directories at startup and on `:edit` even after the tree opens.
 - On 0.12, reopening the tree follows the current file and keeps a selected subtree for files inside it. For a new file, it honors `:cd` and `:lcd`. Use `:NvimTreeToggle .` to show the working directory even when the current file is elsewhere.
 - Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help.
 - In Normal mode, `gn` selects the next search match, `ga` shows the character code, and `ge` moves to the end of the previous word. These commands stay the same when an LSP client attaches or detaches.
