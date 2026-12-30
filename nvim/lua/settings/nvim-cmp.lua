@@ -9,7 +9,13 @@ cmp.setup({
     ["<C-f>"] = map.scroll_docs(4),
     ["<C-a>"] = map.complete(),
     ["<C-e>"] = map.abort(),
-    ["<CR>"] = map.close(),
+    ["<CR>"] = function(fallback)
+      local active = cmp.get_active_entry()
+      cmp.close()
+      if not active then
+        fallback()
+      end
+    end,
   }),
 
   sources = cmp.config.sources({
