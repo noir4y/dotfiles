@@ -2,9 +2,9 @@ name: Neovim
 
 on:
   pull_request:
-    paths: ['nvim/**', 'logo.txt', '.github/workflows/nvim.yml']
+    paths: ['nvim/**', 'logo.txt', '.github/workflows/nvim*.yml']
   push:
-    paths: ['nvim/**', 'logo.txt', '.github/workflows/nvim.yml']
+    paths: ['nvim/**', 'logo.txt', '.github/workflows/nvim*.yml']
 
 permissions:
   contents: read
@@ -29,3 +29,5 @@ jobs:
         run: nvim -l nvim/tests/verify.lua --core
       - name: Check the report for mismatched plugin versions
         run: nvim -l nvim/tests/lock.lua
+      - name: Check scheduled verification coverage
+        run: ruby nvim/tests/workflow.rb

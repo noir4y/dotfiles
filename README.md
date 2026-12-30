@@ -180,7 +180,9 @@ nvim -l nvim/tests/verify.lua --core
 nvim -l nvim/tests/verify.lua
 ```
 
-The offline `--core` check needs Git and Neovim 0.12 or newer. It checks Lua syntax, literal imports under `settings.*` and `dap.*`, required test files, initialization before plugin loading, LSP selection and privacy with a simulated clipboard. GitHub Actions runs this check on Neovim 0.12.0 for changes to the configuration.
+The offline `--core` check needs Git and Neovim 0.12 or newer. It checks Lua syntax, literal imports under `settings.*` and `dap.*`, required test files, initialization before plugin loading, LSP selection and privacy with a simulated clipboard. For configuration changes, [offline CI](.github/workflows/nvim.yml) runs this check and `lock.lua` on Neovim 0.12.0.
+
+The [integration workflow](.github/workflows/nvim-integration.yml) runs the full command weekly on Neovim 0.12.0 and the latest stable release. You can also run it manually from the Actions tab on a trusted branch.
 
 The full command also starts Neovim with the locked plugins and runs `smoke.lua` for manual translation, PHP formatting and project trust. A second process runs `directory.lua` with a directory as its startup argument. It requires the matching local lazy.nvim plugin checkouts, installed Tree-sitter parsers, Mason tools, PHP CLI, Node.js and the PHP debug adapter. It exports the pinned plugin sources, reuses installed tools and simulates translation responses. It exercises the local toolchain, so run it only on a checkout you trust. See the [regression checks](nvim/tests/README.md) for the operations covered.
 

@@ -22,7 +22,7 @@ local languages = {
 }
 
 -- Installation is asynchronous and skips parsers that are already present.
-treesitter.install(languages, { max_jobs = 4 })
+local installation = treesitter.install(languages, { max_jobs = 4 })
 
 vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("TreesitterSetup", { clear = true }),
@@ -38,3 +38,5 @@ vim.api.nvim_create_autocmd("FileType", {
     end
   end,
 })
+
+return installation
