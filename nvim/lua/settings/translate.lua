@@ -251,7 +251,6 @@ local function setup()
 
   local replace = guarded(commands.replace_selection)
   api.nvim_create_user_command('CommentTranslateReplace', replace, {
-    range = true,
     desc = 'Replace selected text with translation',
   })
   vim.keymap.set('x', '<Plug>(comment-translate-replace)', replace, {

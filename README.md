@@ -159,7 +159,9 @@ Neovim uses Mason by default. To use a reviewed project's TypeScript, Prettier a
 
 With `Alt-f`, Prettier defaults to single quotes for strings and JSX attributes. StyLua defaults to two spaces. In a trusted project, Prettier honors `singleQuote` and `jsxSingleQuote` independently. If the project has a `stylua.toml` or `.stylua.toml`, StyLua uses that file and its own defaults for omitted options. Without a StyLua file, EditorConfig can still set the indentation.
 
-Translation sends text to Google. Use `<leader>th`, `<leader>tc` or `:CommentTranslateHover` at the cursor. To replace a selection, use `<leader>tr` or `:CommentTranslateReplace`. Moving to code or switching buffers dismisses a manual popup.
+Translation sends text to Google. Use `<leader>th`, `<leader>tc` or `:CommentTranslateHover` at the cursor. Moving to code or switching buffers dismisses a manual popup.
+
+To replace a Visual selection, press `<leader>tr`. To use `:CommentTranslateReplace`, press `:` in Visual mode, then `Ctrl-U` to clear the automatic `'<,'>` range. Type `CommentTranslateReplace` and press Enter. The command uses the last Visual selection and rejects line ranges with `E481` before sending any text.
 
 In protected files, these shortcuts and commands leave the text unchanged and send no requests. `:CommentTranslateSetup` reapplies these protections and keeps automatic hover off.
 
