@@ -184,6 +184,7 @@ local function check_completion()
   local function complete(words, input, expected)
     local ready, closed
     local previews = {}
+    local last = input[#input]
     vim.keymap.set("i", "<Plug>(WaitForCompletion)", function()
       ready = vim.wait(2000, cmp.visible)
         and #cmp.get_entries() == #vim.split(words, " ")
@@ -203,15 +204,21 @@ local function check_completion()
         api.nvim_feedkeys(vim.keycode(next_key .. "<Plug>(QueueCheck)"), "t", false)
       else
         closed = not cmp.visible()
-        local finish = input[#input] == "<CR>" and "x<Esc>" or "<Esc>"
+        local finish = last == "<CR>" and "x<Esc>" or "<Esc>"
         api.nvim_feedkeys(vim.keycode(finish), "t", false)
       end
     end, { buffer = true })
     api.nvim_buf_set_lines(0, 0, -1, false, { words, "  ap" })
+    local confirmed = false
+    local unsubscribe = cmp.event:on("confirm_done", function()
+      confirmed = true
+    end)
     keys("GA<C-a><Plug>(WaitForCompletion)" .. input[1] .. "<Plug>(QueueCheck)")
+    unsubscribe()
     local sequence = table.concat(input)
     assert(ready, "Expected unselected completions for " .. words)
     assert(closed, sequence .. " left the completion menu open")
+    assert(confirmed == (last == "<C-y>"), "Unexpected confirmation state after " .. sequence)
     local actual = api.nvim_buf_get_lines(0, 0, -1, false)
     assert(vim.deep_equal(actual, expected), "Unexpected lines after " .. sequence .. ": " .. vim.inspect(actual))
     return previews
