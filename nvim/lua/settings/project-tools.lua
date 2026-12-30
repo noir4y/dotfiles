@@ -85,20 +85,28 @@ for _, extension in ipairs({ "js", "ts", "mjs", "mts", "cjs", "cts" }) do
 end
 table.insert(prettier_configs, ".prettierrc.toml")
 
-function M.run_prettier(cmd, opts)
+function M.start_formatter(cmd, opts, request, on_exit)
+  local ok, process = pcall(vim.system, cmd, opts, vim.schedule_wrap(on_exit))
+  if ok and request.on_spawn then
+    request.on_spawn(process)
+  end
+  return ok
+end
+
+function M.run_formatter(cmd, opts, request)
   -- none-ls runs its generators inside a Plenary coroutine.
-  local run = require("plenary.async").wrap(function(args, options, resume)
-    if not pcall(vim.system, args, options, vim.schedule_wrap(resume)) then
+  local run = require("plenary.async").wrap(function(resume)
+    if not M.start_formatter(cmd, opts, request, resume) then
       resume()
     end
-  end, 3)
-  local result = run(cmd, opts)
+  end, 1)
+  local result = run()
   if result and result.code == 0 and result.signal == 0 then
     return result.stdout
   end
 end
 
-local function yaml_has_prettier(bufname, path, is_current)
+local function yaml_has_prettier(bufname, path, request)
   assert(vim.fn.filereadable(path) == 1, "Cannot read package.yaml")
   local dir = assert(vim.uv.fs_mkdtemp(vim.fn.tempname() .. "-XXXXXX"))
   local manifest, fallback = dir .. "/package.yaml", dir .. "/.prettierrc"
@@ -109,8 +117,8 @@ local function yaml_has_prettier(bufname, path, is_current)
     local prettier = M.command(bufname, "node_modules/.bin", "prettier")
     local cmd = { prettier, "--find-config-path", dir .. "/input.ts" }
     local root = trusted_root
-    local output = M.run_prettier(cmd, { cwd = vim.fs.dirname(bufname), timeout = 1500 })
-    assert(not is_current or is_current())
+    local output = M.run_formatter(cmd, { cwd = vim.fs.dirname(bufname), timeout = 1500 }, request)
+    assert(not request.is_current or request.is_current())
     assert(output and root == trusted_root and M.trusted(bufname) and M.trusted(path))
     local selected = vim.trim(output)
     assert(vim.fs.basename(vim.fs.dirname(selected)) == vim.fs.basename(dir))
@@ -123,14 +131,14 @@ local function yaml_has_prettier(bufname, path, is_current)
   return name == "package.yaml"
 end
 
-function M.prettier_config(bufname, is_current)
+function M.prettier_config(bufname, request)
   return M.find(bufname, prettier_configs, function(path)
     local name = vim.fs.basename(path)
     if name == "package.json" then
       local value = M.package_field(path, "prettier")
       return value and value ~= vim.NIL and value ~= 0 and value ~= ""
     end
-    return name ~= "package.yaml" or yaml_has_prettier(bufname, path, is_current)
+    return name ~= "package.yaml" or yaml_has_prettier(bufname, path, request)
   end)
 end
 

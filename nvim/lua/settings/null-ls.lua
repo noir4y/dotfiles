@@ -99,27 +99,28 @@ local function format_php(params, done)
     end
     done({ { text = output, end_row = last, end_col = end_col } })
   end
-  if not pcall(vim.system, cmd, opts, vim.schedule_wrap(on_exit)) then
+  if not tools.start_formatter(cmd, opts, params.lsp_params, on_exit) then
     vim.notify("Could not start PHPCBF. Check the executable and PHP runtime.", vim.log.levels.ERROR)
     done()
   end
 end
 
-local function prettier_generator(opts)
+local function formatter_generator(opts)
   local function run(params)
-    local cmd = { formatter("prettier", params.bufnr) }
+    local cmd = { formatter(opts.command, params.bufnr) }
     for _, arg in ipairs(opts.args(params)) do
       table.insert(cmd, arg == "$FILENAME" and params.bufname or tostring(arg))
     end
-    local output = tools.run_prettier(cmd, {
-      cwd = params.prettier_config and vim.fs.dirname(params.bufname) or home,
+    local output = tools.run_formatter(cmd, {
+      cwd = opts.cwd and opts.cwd(params) or utils.get_root(),
       stdin = utils.join_at_newline(params.bufnr, params.content),
       timeout = 5000,
-    })
+    }, params.lsp_params)
     if not current(params) or output == "" then
       return
     elseif not output then
-      vim.notify("Prettier failed. Formatting skipped.", vim.log.levels.ERROR)
+      local name = opts.command == "prettier" and "Prettier" or "StyLua"
+      vim.notify(name .. " failed. Formatting skipped.", vim.log.levels.ERROR)
       return
     end
     return { { text = output } }
@@ -131,7 +132,7 @@ null_ls.setup({
   root_dir = utils.root_pattern("composer.json", "package.json", "Makefile", ".git"),
   sources = {
     null_ls.builtins.formatting.stylua.with({
-      command = formatter("stylua"),
+      factory = formatter_generator,
       extra_args = function(params)
         local config = tools.find(params.bufname, { "stylua.toml", ".stylua.toml" })
         if config then
@@ -145,10 +146,13 @@ null_ls.setup({
       end,
     }),
     null_ls.builtins.formatting.prettier.with({
-      factory = prettier_generator,
+      factory = formatter_generator,
+      cwd = function(params)
+        return params.prettier_config and vim.fs.dirname(params.bufname) or home
+      end,
       runtime_condition = function(params)
         if tools.trusted(params.bufname) then
-          local ok, config = pcall(tools.prettier_config, params.bufname, params.lsp_params.is_current)
+          local ok, config = pcall(tools.prettier_config, params.bufname, params.lsp_params)
           if not current(params) then
             return false
           end
@@ -189,7 +193,7 @@ local function available(buf)
   return #sources == 1 and vim.fn.executable(formatter(sources[1].name, buf)) == 1
 end
 
-local function snapshot(buf, params, is_current)
+local function snapshot(buf, params)
   -- none-ls abandons its scratch buffer if the diff source unloads.
   -- Keep a stable URI for the diff and the real buffer for tool selection.
   local api = vim.api
@@ -205,7 +209,6 @@ local function snapshot(buf, params, is_current)
   end)
   params.textDocument.uri = vim.uri_from_bufnr(copy)
   params.bufnr = buf
-  params.is_current = is_current
   return copy
 end
 

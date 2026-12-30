@@ -30,6 +30,9 @@ local function cancel(buf)
   if not request.timer:is_closing() then
     request.timer:close()
   end
+  if request.process and not request.process:is_closing() then
+    request.process:kill("sigterm")
+  end
   if request.client.requests[request.id] then
     request.client:cancel_request(request.id)
   end
@@ -65,7 +68,11 @@ local function format()
   local params = vim.lsp.util.make_formatting_params()
   local snapshot
   if client.name == "null-ls" then
-    snapshot = require("settings.null-ls").snapshot(buf, params, current)
+    params.is_current = current
+    params.on_spawn = function(process)
+      request.process = process
+    end
+    snapshot = require("settings.null-ls").snapshot(buf, params)
   end
   pending[buf] = request
   request.timer = vim.defer_fn(function()

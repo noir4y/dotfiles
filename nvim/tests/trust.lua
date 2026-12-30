@@ -109,15 +109,19 @@ check_prettier("const x = {n: 1};")
 local prettier = root .. "/src/node_modules/.bin/prettier"
 vim.fn.mkdir(vim.fs.dirname(prettier), "p")
 vim.fn.writefile({
+  'if [ -f "hold-$phase" ] && [ ! -f started ]; then',
+  "  trap 'touch stopped-$phase; exit 2' TERM",
+  "  touch started",
+  '  while [ -f "hold-$phase" ]; do sleep 0.01; done',
+  "fi",
+}, root .. "/src/hold.sh")
+vim.fn.writefile({
   "#!/bin/sh",
   '[ "$PWD" = ' .. vim.fn.shellescape(root .. "/src") .. " ] || exit 1",
   "phase=format",
   '[ "$1" != --find-config-path ] || phase=discovery',
   'echo "$phase" >> calls',
-  'if [ -f "hold-$phase" ]; then',
-  "  touch started",
-  '  while [ -f "hold-$phase" ]; do sleep 0.01; done',
-  "fi",
+  ". ./hold.sh",
   'if [ -f "fail-$phase" ]; then echo partial; echo failed >&2; exit 2; fi',
   'if [ -f "timeout-$phase" ]; then echo partial; exec sleep 7; fi',
   "cd .. || exit 1",
@@ -126,10 +130,10 @@ vim.fn.writefile({
 assert(vim.fn.setfperm(prettier, "rwx------") == 1)
 check_format("   ", "   ")
 check_prettier("const x = {n: 1};")
-local function while_waiting(phase, expected, action)
+local function while_waiting(phase, text, expected, action)
   local hold, started = root .. "/src/hold-" .. phase, root .. "/src/started"
   vim.fn.writefile({}, hold)
-  check_format(input, expected, function()
+  check_format(text, expected, function()
     assert(
       vim.wait(1000, function()
         return vim.fn.filereadable(started) == 1
@@ -141,11 +145,11 @@ local function while_waiting(phase, expected, action)
     assert(vim.uv.fs_unlink(started))
   end)
 end
-while_waiting("discovery", "const x = {n: 1};", function()
+while_waiting("discovery", input, "const x = {n: 1};", function()
   vim.api.nvim_feedkeys("0l", "xt", false)
   assert(vim.fn.col(".") == 2)
 end)
-while_waiting("format", "const x={n:2}", function()
+while_waiting("format", input, "const x={n:2}", function()
   vim.api.nvim_feedkeys("0f1r2", "xt", false)
 end)
 local manifest = root .. "/src/package.yaml"
@@ -153,7 +157,7 @@ local calls = root .. "/src/calls"
 assert(vim.uv.fs_rename(manifest, manifest .. ".link"))
 vim.fn.writefile({ "name: src" }, manifest)
 vim.fn.writefile({}, calls)
-while_waiting("discovery", "const x={n:2}", function()
+while_waiting("discovery", input, "const x={n:2}", function()
   vim.api.nvim_feedkeys("0f1r2", "xt", false)
 end)
 assert(vim.deep_equal(vim.fn.readfile(calls), { "discovery" }), "A stale request kept searching parent manifests")
@@ -173,8 +177,23 @@ local function check_failure(action, ...)
   assert(#messages == 1, "Expected one formatting error, got " .. vim.inspect(messages))
 end
 
+local function check_retry(phase, text, expected)
+  while_waiting(phase, text, expected, function()
+    format("null-ls")
+    local stopped = root .. "/src/stopped-" .. phase
+    assert(
+      vim.wait(1000, function()
+        return vim.fn.filereadable(stopped) == 1
+      end),
+      "Retry left the previous " .. phase .. " running"
+    )
+    assert(vim.uv.fs_unlink(stopped))
+  end)
+end
+
 for _, phase in ipairs({ "discovery", "format" }) do
-  while_waiting(phase, input, function()
+  check_retry(phase, input, "const x = {n: 1};")
+  while_waiting(phase, input, input, function()
     vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
   end)
   vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
@@ -202,7 +221,7 @@ check_prettier("const x = {n: 1}")
 vim.fn.writefile({ "src/new.ts" }, root .. "/.prettierignore")
 check_prettier(input)
 
-while_waiting("format", "replacement", function()
+while_waiting("format", input, "replacement", function()
   local original = vim.api.nvim_get_current_buf()
   vim.cmd.enew()
   vim.api.nvim_set_current_line("replacement")
@@ -230,6 +249,18 @@ vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
 open_buffer(root .. "/src/main.lua")
 local lua = "local function f() return 1 end"
 local spaces = "local function f()\n  return 1\nend"
+tools.mason = parent .. "/mason"
+local stylua = tools.mason .. "/bin/stylua"
+vim.fn.writefile({
+  "#!/bin/sh",
+  "cd " .. vim.fn.shellescape(root .. "/src") .. " || exit 1",
+  "phase=stylua",
+  ". ./hold.sh",
+  "exec " .. vim.fn.shellescape(mason .. "/bin/stylua") .. ' "$@"',
+}, stylua)
+assert(vim.fn.setfperm(stylua, "rwx------") == 1)
+check_retry("stylua", lua, spaces)
+tools.mason = mason
 check_format(lua, spaces)
 vim.fn.writefile({ 'indent_type = "Spaces"', "indent_width = 4" }, root .. "/stylua.toml")
 check_format(lua, "local function f()\n    return 1\nend")
