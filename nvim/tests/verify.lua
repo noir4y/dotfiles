@@ -76,8 +76,42 @@ local function check(name, full, argument)
   print(marker)
 end
 
+local function check_register(expected, ...)
+  local cmd = {
+    vim.v.progpath,
+    "--headless",
+    "--noplugin",
+    "--cmd",
+    "lua package.loaded.lazy_nvim = true",
+    "-c",
+    "set clipboard=",
+    ...,
+  }
+  vim.list_extend(cmd, { "-c", [[lua print(vim.inspect(vim.fn.getreg("0")))]], "-c", "qa!" })
+  local result = vim.system(cmd, { cwd = tmp, clear_env = true, env = env, timeout = 60000 }):wait()
+  local output = vim.trim(result.stdout .. result.stderr)
+  assert(result.code == 0 and result.signal == 0, output)
+  assert(output == vim.inspect(expected .. "\n"), "Expected register 0 to contain " .. expected .. ", got " .. output)
+end
+
 check("core")
 check("privacy")
+
+local ordinary, protected = "ordinary yank", "DEMO_YANK_LINE=synthetic"
+fn.writefile({ ordinary }, join(tmp, "ordinary.txt"))
+fn.writefile({ protected }, join(tmp, ".env.local"))
+check_register(ordinary, "ordinary.txt", "-c", "normal! yy")
+check_register(ordinary)
+check_register(protected, ".env.local", "-c", "normal! yy")
+check_register(ordinary)
+check_register(protected, ".env.local", "-c", "normal! yy", "-c", "edit ordinary.txt")
+check_register(ordinary)
+check_register(protected, "-i", "custom.shada", ".env.local", "-c", "normal! yy")
+check_register(protected, "-i", "custom.shada")
+check_register(protected, "--cmd", "set shada='50", ".env.local", "-c", "normal! yy")
+check_register(protected)
+print("Neovim ShaDa tests passed")
+
 if arg[1] == "--core" then
   return
 end
