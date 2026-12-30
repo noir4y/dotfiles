@@ -4,6 +4,7 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 
 | Boundary | Regression check and observable outcome |
 | --- | --- |
+| Scheduled CI | `ruby nvim/tests/workflow.rb` checks that the scheduled matrix requires the full verifier on both the minimum and stable releases. Ruby's standard library reads the workflow offline. |
 | Plugin versions | `nvim -l nvim/tests/lock.lua` simulates multiple mismatches offline. The full verifier must report each plugin's locked commit and installed HEAD before integration tests run. |
 | Clipboard ownership | `privacy.lua` yanks after the first `:write .env`, background reloads, renames and temporary window switches. It checks scripted yanks before input, typed keys and `SafeState`. `smoke.lua` opens nvim-tree without taking focus. |
 | ShaDa registers | `verify.lua --core` starts separate processes with ShaDa enabled. After a protected yank, register 0 restores the previous ordinary yank on restart, even after a buffer switch. Explicit `-i` and `'shada'` settings still control persistence. |
@@ -22,6 +23,14 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 | Git contents | `verify.lua` exports the index and requires a completion message from each suite. `core.lua` checks literal imports of local settings and DAP modules, including lazy callbacks. Include new integration fixtures in its offline presence check. |
 
 One scripted sequence has a narrower guarantee. If a script deletes a hidden buffer and immediately calls `bufload()`, Neovim can create a swap header before the next event. `BufReadPre` removes it before reading the file contents. The test checks that no swap remains.
+
+## Check the integration workflow
+
+The [integration workflow](../../.github/workflows/nvim-integration.yml) also runs on pushes to this repository that change the workflow, Lua tests or dependency setup. It prepares the locked Git checkouts, waits for the configured Tree-sitter parsers and installs seven tools from a pinned Mason registry. It uses a disposable home directory. The verifier runs in a separate step with synthetic files and a stub translation provider.
+
+1. Push a setup change on a trusted test branch to start with an empty cache. Check the Neovim version and the core, privacy, ShaDa, smoke and directory messages in each job.
+2. Rerun the same commit and confirm a cache hit with the same versions and results.
+3. Temporarily add `assert(false, "forced smoke failure")` at the start of `run()` in `smoke.lua`. Push the change and confirm that the verification step fails. Remove the assertion.
 
 ## Restore locked plugins
 
