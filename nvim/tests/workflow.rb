@@ -1,4 +1,16 @@
+require "open3"
+require "tmpdir"
 require "yaml"
+
+def release_request(script, version)
+  Dir.mktmpdir do |dir|
+    env = { "RELEASE" => version, "PATH" => "" }
+    stub = 'gh() { echo "$*" >&2; exit; }'
+    _, request, status = Open3.capture3(env, "/bin/bash", "-eu", "-c", "#{stub}\n#{script}",
+                                       chdir: dir, unsetenv_others: true)
+    request.strip if status.success?
+  end
+end
 
 jobs = Dir[".github/workflows/nvim*.yml"].flat_map do |path|
   workflow = YAML.safe_load(File.read(path))
@@ -20,11 +32,16 @@ covered = jobs.any? do |job|
   next if job["continue-on-error"]
 
   required = job.fetch("steps").reject { |step| step.key?("if") || step["continue-on-error"] }
-  install = required.index do |step|
-    step.dig("env", "RELEASE") == '${{ matrix.nvim }}' && step["run"]&.include?("$RELEASE")
-  end
   verify = required.index { |step| step["run"]&.strip == "nvim -l nvim/tests/verify.lua" }
-  install && verify && install < verify
+  next unless verify
+
+  required.take(verify).any? do |step|
+    next unless step.dig("env", "RELEASE") == '${{ matrix.nvim }}'
+
+    script = step.fetch("run")
+    release_request(script, "v0.12.0") == "api repos/neovim/neovim/releases/tags/v0.12.0" &&
+      release_request(script, "stable") == "api repos/neovim/neovim/releases/latest"
+  end
 end
 abort "Expected independent full verification on Neovim v0.12.0 and stable" unless covered
 puts "Neovim workflow tests passed"

@@ -4,7 +4,7 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 
 | Boundary | Regression check and observable outcome |
 | --- | --- |
-| Scheduled CI | `ruby nvim/tests/workflow.rb` checks that the scheduled matrix requires the full verifier on both the minimum and stable releases. Ruby's standard library reads the workflow offline. |
+| Scheduled CI | In a trusted checkout, `ruby nvim/tests/workflow.rb` checks that both releases require the full verifier. It runs the release selection in a temporary directory with a stub `gh` and checks both API paths offline. |
 | Plugin versions | `nvim -l nvim/tests/lock.lua` simulates multiple mismatches offline. The full verifier must report each plugin's locked commit and installed HEAD before integration tests run. |
 | Clipboard ownership | `privacy.lua` yanks after the first `:write .env`, background reloads, renames and temporary window switches. It checks scripted yanks before input, typed keys and `SafeState`. `smoke.lua` opens nvim-tree without taking focus. |
 | ShaDa registers | `verify.lua --core` starts separate processes with ShaDa enabled. After a protected yank, register 0 restores the previous ordinary yank on restart, even after a buffer switch. Explicit `-i` and `'shada'` settings still control persistence. |
