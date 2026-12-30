@@ -314,6 +314,42 @@ local function check_manual(source, private)
     vim.cmd("silent undo")
   end
 
+  for _, key in ipairs({ "viw<Space>tr", "viw:<C-U>CommentTranslateReplace<CR>" }) do
+    local before = #requests
+    local late = request(key)
+    assert(last_text == "sample", key .. " sent the wrong selection")
+    local during = request(key)
+    local delivered
+    api.nvim_create_autocmd("BufNew", {
+      once = true,
+      callback = function()
+        delivered = true
+        during("stale")
+      end,
+    })
+    vim.cmd.file(private .. ".pending")
+    assert(delivered, "Reply missed the rename")
+    assert(api.nvim_get_current_line() == "# sample comment", key .. " applied a reply during rename")
+    late("stale")
+    assert(api.nvim_get_current_line() == "# sample comment", key .. " edited a protected file")
+    vim.cmd.file(source)
+
+    late = request(key)
+    vim.cmd.file(private .. ".pending")
+    vim.cmd.file(source)
+    late("stale")
+    assert(api.nvim_get_current_line() == "# sample comment", key .. " revived a stale reply")
+
+    local fresh = request(key)
+    local other = api.nvim_create_buf(false, true)
+    api.nvim_buf_set_name(other, private .. ".other")
+    fresh("translated")
+    assert(#requests == before + 4, key .. " sent extra requests on rename")
+    assert(api.nvim_get_current_line() == "# translated comment", key .. " canceled a valid replacement")
+    api.nvim_buf_delete(other, {})
+    vim.cmd("silent undo")
+  end
+
   vim.cmd.edit(private)
   api.nvim_win_set_cursor(0, { 1, 5 })
   local before = #requests

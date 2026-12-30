@@ -214,15 +214,52 @@ function parser.get_all_comments(buf)
   return parser.unfiltered_get_all_comments(buf)
 end
 
--- The plugin cancels queued comments on text changes, but a rename keeps the same revision.
+-- Renaming a buffer leaves changedtick intact, even if the original name returns.
+local replacement_versions = setmetatable({}, { __mode = 'v' })
 api.nvim_create_autocmd({ 'BufNew', 'BufFilePost' }, {
   group = group,
   callback = function(event)
+    replacement_versions[event.buf] = nil
     if is_sensitive(event.buf) and commands.is_immersive_enabled(event.buf) then
       commands.update_immersive(event.buf)
     end
   end,
 })
+
+local function replace_selection()
+  local buf = api.nvim_get_current_buf()
+  local name = api.nvim_buf_get_name(buf)
+  local version = replacement_versions[buf] or {}
+  replacement_versions[buf] = version
+
+  -- The new name is visible before BufFilePost runs for the source buffer.
+  local function same_source()
+    return replacement_versions[buf] == version
+      and api.nvim_buf_is_valid(buf)
+      and api.nvim_buf_get_name(buf) == name
+  end
+
+  local provider = require('comment-translate.translate')
+  local translate = provider.translate
+  provider.translate = function(text, target, from, callback, ...)
+    -- Selection capture can trigger other translations through ModeChanged or vim.on_key.
+    if debug.getinfo(2, 'f').func ~= commands.replace_selection then
+      return translate(text, target, from, callback, ...)
+    end
+    provider.translate = translate
+    if api.nvim_get_current_buf() ~= buf or not same_source() then
+      return
+    end
+    translate(text, target, from, function(result)
+      if same_source() then
+        callback(result)
+      end
+    end, ...)
+  end
+  local ok, err = pcall(commands.replace_selection)
+  provider.translate = translate
+  assert(ok, err)
+end
 
 local function guarded(action)
   return function()
@@ -249,7 +286,7 @@ local function setup()
     })
   end
 
-  local replace = guarded(commands.replace_selection)
+  local replace = guarded(replace_selection)
   api.nvim_create_user_command('CommentTranslateReplace', replace, {
     desc = 'Replace selected text with translation',
   })
