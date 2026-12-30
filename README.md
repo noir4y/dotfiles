@@ -151,6 +151,8 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 
 Neovim uses Mason by default. To use a reviewed project's TypeScript, Prettier and PHPCBF executables and configuration, open its root and run `:TrustProject .`. Only one directory tree is selected per session. After switching, restart running TypeScript clients with `:lsp restart ts_ls` on Neovim 0.13, or start a new session with `NVIM_TRUSTED_PROJECT="$PWD" nvim`. Trust applies to tool selection. Tools and their imports run with your user permissions. Use `nvim --clean` to inspect unfamiliar projects.
 
+With `Alt-f`, Prettier defaults to single quotes for strings and JSX attributes. StyLua defaults to two spaces. In a trusted project, Prettier honors `singleQuote` and `jsxSingleQuote` independently. If the project has a `stylua.toml` or `.stylua.toml`, StyLua uses that file and its own defaults for omitted options. Without a StyLua file, EditorConfig can still set the indentation.
+
 Translation sends text to Google. Use `<leader>th`, `<leader>tc` or `:CommentTranslateHover` at the cursor. To replace a selection, use `<leader>tr` or `:CommentTranslateReplace`. Moving to code or switching buffers dismisses a manual popup.
 
 In protected files, these shortcuts and commands leave the text unchanged and send no requests. `:CommentTranslateSetup` reapplies these protections and keeps automatic hover off.

@@ -103,6 +103,10 @@ null_ls.setup({
     null_ls.builtins.formatting.stylua.with({
       command = formatter("stylua"),
       extra_args = function(params)
+        local config = tools.find(params.bufname, { "stylua.toml", ".stylua.toml" })
+        if config then
+          return { "--config-path", config }
+        end
         local args = { "--indent-type", "Spaces", "--indent-width", "2" }
         if not tools.trusted(params.bufname) then
           vim.list_extend(args, { "--config-path", "/dev/null", "--no-editorconfig" })
@@ -134,7 +138,7 @@ null_ls.setup({
           vim.list_extend(args, { "--no-config", "--no-editorconfig" })
         else
           -- Keep EditorConfig support without letting Prettier import an ancestor's JS config.
-          vim.list_extend(args, { "--config", params.prettier_config })
+          vim.list_extend(args, { "--config", params.prettier_config, "--config-precedence", "file-override" })
           for _, name in ipairs({ ".prettierignore", ".gitignore" }) do
             vim.list_extend(args, { "--ignore-path", tools.find(params.bufname, name) or "/dev/null" })
           end
