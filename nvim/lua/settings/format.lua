@@ -30,8 +30,8 @@ local function cancel(buf)
   if not request.timer:is_closing() then
     request.timer:close()
   end
-  if request.process and not request.process:is_closing() then
-    request.process:kill("sigterm")
+  if request.stop then
+    request.stop()
   end
   if request.client.requests[request.id] then
     request.client:cancel_request(request.id)
@@ -69,8 +69,8 @@ local function format()
   local snapshot
   if client.name == "null-ls" then
     params.is_current = current
-    params.on_spawn = function(process)
-      request.process = process
+    params.on_spawn = function(stop)
+      request.stop = stop
     end
     snapshot = require("settings.null-ls").snapshot(buf, params)
   end

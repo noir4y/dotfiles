@@ -86,11 +86,46 @@ end
 table.insert(prettier_configs, ".prettierrc.toml")
 
 function M.start_formatter(cmd, opts, request, on_exit)
-  local ok, process = pcall(vim.system, cmd, opts, vim.schedule_wrap(on_exit))
-  if ok and request.on_spawn then
-    request.on_spawn(process)
+  -- vim.system's timeout only stops the wrapper. Its children can keep the output pipes open.
+  local timeout = opts.timeout
+  opts.timeout = nil
+  opts.detach = vim.fn.has("unix") == 1
+  local timer
+  local function finish(result)
+    if timer then
+      timer:close()
+      timer = nil
+    else
+      result.code = 124
+    end
+    vim.schedule(function()
+      on_exit(result)
+    end)
   end
-  return ok
+  local ok, process = pcall(vim.system, cmd, opts, finish)
+  if not ok then
+    return false
+  end
+  local function stop(signal)
+    if not timer then
+      return
+    end
+    if opts.detach then
+      vim.uv.kill(-process.pid, signal)
+    elseif not process:is_closing() then
+      process:kill(signal)
+    end
+  end
+  timer = vim.defer_fn(function()
+    stop("sigkill")
+    timer = nil
+  end, timeout)
+  if request.on_spawn then
+    request.on_spawn(function()
+      stop("sigterm")
+    end)
+  end
+  return true
 end
 
 function M.run_formatter(cmd, opts, request)

@@ -109,6 +109,7 @@ check_prettier("const x = {n: 1};")
 local prettier = root .. "/src/node_modules/.bin/prettier"
 vim.fn.mkdir(vim.fs.dirname(prettier), "p")
 vim.fn.writefile({
+  "phase=$1",
   'if [ -f "hold-$phase" ] && [ ! -f started ]; then',
   "  trap 'touch stopped-$phase; exit 2' TERM",
   "  touch started",
@@ -121,9 +122,9 @@ vim.fn.writefile({
   "phase=format",
   '[ "$1" != --find-config-path ] || phase=discovery',
   'echo "$phase" >> calls',
-  ". ./hold.sh",
+  'sh ./hold.sh "$phase" || exit 2',
   'if [ -f "fail-$phase" ]; then echo partial; echo failed >&2; exit 2; fi',
-  'if [ -f "timeout-$phase" ]; then echo partial; exec sleep 7; fi',
+  'if [ -f "timeout-$phase" ]; then echo partial; sh -c "sleep 7; touch escaped" & exit 0; fi',
   "cd .. || exit 1",
   "exec " .. vim.fn.shellescape(tools.mason .. "/bin/prettier") .. ' "$@"',
 }, prettier)
@@ -204,6 +205,7 @@ for _, failure in ipairs({ "fail-discovery", "timeout-discovery", "fail-format",
   check_failure(check_prettier, input)
   assert(vim.uv.fs_unlink(marker))
   check_prettier("const x = {n: 1};")
+  assert(vim.fn.filereadable(root .. "/src/escaped") == 0, "A child outlived the formatter timeout")
 end
 assert(vim.fn.setfperm(root .. "/package.yaml", "---------") == 1)
 if vim.fn.filereadable(root .. "/package.yaml") == 0 then
@@ -254,8 +256,7 @@ local stylua = tools.mason .. "/bin/stylua"
 vim.fn.writefile({
   "#!/bin/sh",
   "cd " .. vim.fn.shellescape(root .. "/src") .. " || exit 1",
-  "phase=stylua",
-  ". ./hold.sh",
+  "sh ./hold.sh stylua || exit 2",
   "exec " .. vim.fn.shellescape(mason .. "/bin/stylua") .. ' "$@"',
 }, stylua)
 assert(vim.fn.setfperm(stylua, "rwx------") == 1)
