@@ -143,6 +143,7 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 
 - In Insert mode, press `Ctrl-a` to open completion. Without an explicit selection, Enter keeps your text and starts a new line. After Tab or Shift-Tab inserts a candidate, Enter keeps that text and closes the menu without a newline. Use `Ctrl-y` to confirm or `Ctrl-e` to restore what you typed.
 - Use `Alt-f` to format with one provider. Neovim prefers StyLua, Prettier or PHPCBF and falls back to a language server that supports formatting, even in unnamed buffers.
+- You can move the cursor while the formatter runs. Neovim discards the result if you edit the text, rename the buffer, change the filetype or switch trusted projects. Press `Alt-f` again to format your changes. Wait for the edits to appear before saving.
 - PHP formatting requires PHP CLI and PHPCBF. Intelephense formatting is disabled. Templates use LF internally and keep the buffer's line endings on write. EditorConfig controls whitespace on save.
 - Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in directory listing, it keeps handling `:edit` on directories even after the tree opens.
 - On Neovim 0.12, nvim-tree handles directories once loaded. If you start in a directory, the first toggle uses it as the window's working directory. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.

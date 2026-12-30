@@ -12,6 +12,11 @@ local home = vim.fn.expand("~")
 local global_phpcs_rules = vim.fs.joinpath(home, ".codesniffer", "phpcs.xml")
 local local_bins = { prettier = "node_modules/.bin", phpcbf = "vendor/bin" }
 
+local function current(params)
+  local check = params.lsp_params.is_current
+  return not check or check()
+end
+
 local function formatter(name, bufnr)
   if local_bins[name] then
     return tools.command(vim.api.nvim_buf_get_name(bufnr), local_bins[name], name)
@@ -71,6 +76,9 @@ local function format_php(params, done)
   local encoding = require("null-ls.client").get_offset_encoding()
   local end_col = vim.str_utfindex(params.content[last], encoding) + 1
   local function on_exit(result)
+    if not current(params) then
+      return done()
+    end
     -- none-ls strips one trailing newline byte. Neovim restores fileformat on write.
     local output = (result.stdout or ""):gsub("\r\n", "\n")
     -- PHPCBF 3 reports a successful fix with status 1.
@@ -91,17 +99,40 @@ local function format_php(params, done)
     end
     done({ { text = output, end_row = last, end_col = end_col } })
   end
-  if not pcall(vim.system, cmd, opts, vim.schedule_wrap(on_exit)) then
+  if not tools.start_formatter(cmd, opts, params.lsp_params, on_exit) then
     vim.notify("Could not start PHPCBF. Check the executable and PHP runtime.", vim.log.levels.ERROR)
     done()
   end
+end
+
+local function formatter_generator(opts)
+  local function run(params)
+    local cmd = { formatter(opts.command, params.bufnr) }
+    for _, arg in ipairs(opts.args(params)) do
+      table.insert(cmd, arg == "$FILENAME" and params.bufname or tostring(arg))
+    end
+    local output = tools.run_formatter(cmd, {
+      cwd = opts.cwd and opts.cwd(params) or utils.get_root(),
+      stdin = utils.join_at_newline(params.bufnr, params.content),
+      timeout = 5000,
+    }, params.lsp_params)
+    if not current(params) or output == "" then
+      return
+    elseif not output then
+      local name = opts.command == "prettier" and "Prettier" or "StyLua"
+      vim.notify(name .. " failed. Formatting skipped.", vim.log.levels.ERROR)
+      return
+    end
+    return { { text = output } }
+  end
+  return { opts = opts, fn = run }
 end
 
 null_ls.setup({
   root_dir = utils.root_pattern("composer.json", "package.json", "Makefile", ".git"),
   sources = {
     null_ls.builtins.formatting.stylua.with({
-      command = formatter("stylua"),
+      factory = formatter_generator,
       extra_args = function(params)
         local config = tools.find(params.bufname, { "stylua.toml", ".stylua.toml" })
         if config then
@@ -115,9 +146,16 @@ null_ls.setup({
       end,
     }),
     null_ls.builtins.formatting.prettier.with({
+      factory = formatter_generator,
+      cwd = function(params)
+        return params.prettier_config and vim.fs.dirname(params.bufname) or home
+      end,
       runtime_condition = function(params)
         if tools.trusted(params.bufname) then
-          local ok, config = pcall(tools.prettier_config, params.bufname)
+          local ok, config = pcall(tools.prettier_config, params.bufname, params.lsp_params)
+          if not current(params) then
+            return false
+          end
           if not ok then
             vim.notify("Could not determine Prettier configuration. Formatting skipped.", vim.log.levels.ERROR)
             return false
@@ -125,12 +163,6 @@ null_ls.setup({
           params.prettier_config = config or "/dev/null"
         end
         return true
-      end,
-      dynamic_command = function(params, done)
-        done(formatter("prettier", params.bufnr))
-      end,
-      cwd = function(params)
-        return tools.trusted(params.bufname) and vim.fs.dirname(params.bufname) or home
       end,
       extra_args = function(params)
         local args = { "--single-quote", "--jsx-single-quote" }
@@ -161,4 +193,23 @@ local function available(buf)
   return #sources == 1 and vim.fn.executable(formatter(sources[1].name, buf)) == 1
 end
 
-return { available = available }
+local function snapshot(buf, params)
+  -- none-ls abandons its scratch buffer if the diff source unloads.
+  -- Keep a stable URI for the diff and the real buffer for tool selection.
+  local api = vim.api
+  local copy = api.nvim_create_buf(false, true)
+  api.nvim_buf_set_name(copy, "alt-f://" .. copy)
+  for _, option in ipairs({ "endofline", "fixendofline", "fileformat" }) do
+    vim.bo[copy][option] = vim.bo[buf][option]
+  end
+  api.nvim_buf_set_lines(copy, 0, -1, false, api.nvim_buf_get_lines(buf, 0, -1, false))
+  vim.bo[copy].modifiable = false
+  api.nvim_buf_call(copy, function()
+    vim.cmd.setlocal({ args = { "filetype=" .. vim.bo[buf].filetype }, mods = { noautocmd = true } })
+  end)
+  params.textDocument.uri = vim.uri_from_bufnr(copy)
+  params.bufnr = buf
+  return copy
+end
+
+return { available = available, snapshot = snapshot }

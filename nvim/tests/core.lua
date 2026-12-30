@@ -142,22 +142,80 @@ local function run()
 
   -- Before any plugin loads, two LSPs in either order must still get a single request.
   local a, b = { id = 1, name = "one" }, { id = 2, name = "two" }
+  local cancelled = {}
+  a.requests = {}
+  function a:cancel_request(id)
+    table.insert(cancelled, id)
+  end
   local buf = vim.api.nvim_get_current_buf()
-  local get_clients, format = vim.lsp.get_clients, vim.lsp.buf.format
-  for _, clients in ipairs({ { a, b }, { b, a } }) do
-    local requests = {}
+  local get_clients = vim.lsp.get_clients
+  local edit = {
+    range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = 1 } },
+    newText = "X",
+  }
+  local function request_format(clients)
+    local requests, reply = {}
     vim.lsp.get_clients = function(filter)
       assert(filter.bufnr == buf and filter.method == "textDocument/formatting")
       return clients
     end
-    vim.lsp.buf.format = function(opts)
-      assert(opts.bufnr == buf)
-      table.insert(requests, opts.id)
+    for _, client in ipairs(clients) do
+      client.offset_encoding = "utf-16"
+      function client:request(method, _, callback, bufnr)
+        assert(bufnr == buf and method == "textDocument/formatting")
+        table.insert(requests, self.id)
+        reply = callback
+        local id = #self.requests + 1
+        self.requests[id] = { type = "pending" }
+        return true, id
+      end
     end
     vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
     assert(vim.deep_equal(requests, { a.id }), "Alt-f must select one stable LSP without none-ls")
+    return reply
   end
-  vim.lsp.get_clients, vim.lsp.buf.format = get_clients, format
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "x" })
+  local old = request_format({ a, b })
+  local latest = request_format({ b, a })
+  assert(vim.deep_equal(cancelled, { 1 }), "Alt-f left the previous request running")
+  old(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "x", "A superseded response changed the buffer")
+  latest(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "X")
+  local stale = request_format({ a, b })
+  vim.api.nvim_set_current_line("edited")
+  stale(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited")
+  local locked = request_format({ a, b })
+  vim.bo.modifiable = false
+  locked(nil, { edit })
+  vim.bo.modifiable = true
+  assert(vim.api.nvim_get_current_line() == "edited")
+  local name = vim.fn.tempname() .. ".ts"
+  vim.cmd.file(name)
+  vim.bo.filetype = "typescript"
+  local renamed = request_format({ a, b })
+  vim.cmd.file(name .. ".bak")
+  vim.cmd.file(name)
+  renamed(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited", "A reply survived a round-trip rename")
+  local retyped = request_format({ a, b })
+  vim.bo.filetype = "markdown"
+  vim.bo.filetype = "typescript"
+  retyped(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited", "A reply survived a round-trip filetype change")
+  local silent = request_format({ a, b })
+  vim.cmd("noautocmd setlocal filetype=markdown")
+  silent(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited", "The old filetype's formatter changed the buffer")
+  local abandoned = request_format({ b, a })
+  vim.lsp.get_clients = function()
+    return {}
+  end
+  vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
+  abandoned(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited", "A retry without a formatter left the previous reply active")
+  vim.lsp.get_clients = get_clients
   check_leader_keys()
   assert(vim.v.errmsg == "", vim.v.errmsg)
 end

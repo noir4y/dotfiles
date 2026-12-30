@@ -16,7 +16,9 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 | LSP shortcuts | `core.lua` checks that `gn`, `ga`, and `ge` stay unmapped as two clients attach and detach. Only supported shortcuts appear. The last detach removes `gh` and preserves a replacement for `Ctrl-]`. `smoke.lua` checks the three built-in keys with `ts_ls` and verifies that the replacement survives a configuration reload and detach. |
 | Insert completion | `smoke.lua` opens completion with Ctrl-a. With no selection, Enter closes the menu, keeps `ap` and starts one indented line. After Tab, Enter closes the menu and keeps `applefruit` on the same line. |
 | Gitsigns | `smoke.lua` stages two hunks in a temporary repository and checks the index after undoing the latest stage and unstaging the current hunk. Inline deletions survive cursor movement and clear on toggle or when the file leaves its only window. |
-| Formatting | `core.lua` reverses client order. `smoke.lua` presses Alt-f before and after none-ls loads and with StyLua disabled or missing. One capable client receives the request and the expected edit appears. |
+| Formatting | `core.lua` reverses client order and checks cancellation on retry. Late replies cannot change the buffer after edits, a filetype change or `nomodifiable`. Renaming a buffer cancels the request even if the original name returns. `smoke.lua` presses Alt-f before and after none-ls loads and with StyLua disabled or missing. One capable client receives the request and the expected edit appears. |
+| Slow formatters | `trust.lua` holds YAML discovery, Prettier or StyLua until Neovim processes another key. Cursor movement allows the result. On Unix, a retry stops the previous wrapper and its child process. Editing during discovery stops the search before the next manifest. Switching trusted projects during discovery or formatting discards the result. Closing the source releases both temporary buffers. |
+| Formatter failures | `trust.lua` checks that a synchronous wait cannot extend another command's deadline. If either Prettier command fails or times out with partial output, the buffer stays intact and the next request succeeds. The timeout also stops a child that keeps the output pipe open after its parent exits. |
 | Formatter defaults | `trust.lua` checks string and JSX quotes independently, four-space Lua indentation and a nested tab override. Switching trust to another directory restores single quotes and two spaces. |
 | Prettier configuration | `trust.lua` presses Alt-f with Mason and a project-local Prettier wrapper. In each directory, a top-level `prettier` setting in `package.json` takes precedence over one in `package.yaml`, followed by `.prettierrc`. Discovery skips unrelated manifests and stays within the trusted root, including symlink targets. Untrusted files use `--no-config`. If the YAML check fails, Neovim reports the error and leaves the buffer unchanged. The next attempt can retry. |
 | PHP input and output | `php.lua` formats LF and CRLF templates and compares bytes after writing. A pass-through preserves trailing blank lines with either value of `fixeol` and with `noeol nofixeol`. The test inspects stdin for a missing terminator. Errors and changes through the first valid `<?php` or `<?=` tag must leave the buffer unmodified, even with an XML declaration or a lookalike tag. |
@@ -24,6 +26,25 @@ From the repository root, run `nvim -l nvim/tests/verify.lua --core` on the stag
 | Git contents | `verify.lua` exports the index and requires a completion message from each suite. `core.lua` checks literal imports of local settings and DAP modules, including lazy callbacks. Include new integration fixtures in its offline presence check. |
 
 One scripted sequence has a narrower guarantee. If a script deletes a hidden buffer and immediately calls `bufload()`, Neovim can create a swap header before the next event. `BufReadPre` removes it before reading the file contents. The test checks that no swap remains.
+
+## Alt-f responsiveness
+
+On [the previous configuration](https://github.com/noir4y/dotfiles/tree/d8155cf/nvim), a trace showed that `CursorMoved` followed the synchronous LSP response. The request also waited for each YAML lookup. A cache would still block on the first lookup and every formatter run. Both waits now yield to input. The time to apply edits showed no consistent improvement.
+
+For [issue #33](https://github.com/noir4y/dotfiles/issues/33), two Neovim 0.13.0 terminals on macOS arm64 used the locked plugins, Node.js 26.15.1 and Prettier 3.10.3. Both opened the same `input.ts` in a trusted temporary project. Each trial reset the buffer to `const x={n:1}` and the cursor to column one. The project wrapper ran Mason's Prettier. It added 500 ms only to the selected command. With no `package.yaml`, the wrapper saw no `--find-config-path` call. With `name: sample` in the file, it saw exactly one.
+
+After one warmup per terminal, the driver alternated the two versions and rotated the six conditions. It sent `Alt-f` and `l` together. A monotonic clock measured the time to column two on the terminal status line and to the formatted text in `nvim_buf_attach`'s `on_lines` callback. Each cell gives the median and range in milliseconds over seven trials.
+
+| YAML | Delay | Cursor before | Cursor after | Edits before | Edits after |
+| --- | --- | ---: | ---: | ---: | ---: |
+| No | None | 87.9 (86.4 to 89.1) | 2.6 (2.3 to 3.8) | 87.1 (85.9 to 88.4) | 85.6 (85.1 to 88.9) |
+| Yes | None | 153.1 (150.6 to 159.1) | 7.0 (6.0 to 7.3) | 152.4 (150.0 to 158.5) | 154.6 (145.7 to 156.1) |
+| No | Lookup | 85.4 (75.6 to 87.5) | 2.3 (2.2 to 2.8) | 84.8 (75.2 to 86.9) | 85.6 (79.3 to 87.0) |
+| Yes | Lookup | 688.4 (680.3 to 691.6) | 7.0 (6.8 to 7.3) | 687.8 (679.8 to 691.0) | 687.8 (682.9 to 691.4) |
+| No | Formatter | 617.6 (616.5 to 625.5) | 2.4 (2.3 to 2.5) | 617.1 (615.8 to 624.9) | 620.2 (591.9 to 623.6) |
+| Yes | Formatter | 693.6 (691.3 to 697.5) | 7.1 (6.1 to 8.4) | 693.0 (690.6 to 696.8) | 697.5 (661.9 to 701.0) |
+
+All 84 trials displayed `const x = { n: 1 };` with one formatter call and zero failures. Separate tests forced each command to exit with status 2 or time out after it printed `partial`. Previously, a failed formatter could replace the buffer with `partial`. All four cases now retain the input and allow a successful retry.
 
 ## Check the integration workflow
 
