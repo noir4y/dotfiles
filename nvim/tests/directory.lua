@@ -1,19 +1,39 @@
--- Run with the exported tests directory as a startup argument. The tree
--- loads only after the directory has entered its window.
 local api = vim.api
 local function run()
   assert(vim.fn.argc() == 1 and #api.nvim_list_uis() == 0)
-  local original = api.nvim_get_current_buf()
-  local directory = assert(vim.uv.fs_realpath(api.nvim_buf_get_name(original)))
-  local global_cwd = vim.fn.getcwd(-1, -1)
+  local global_cwd = assert(vim.uv.fs_realpath(vim.env.XDG_CONFIG_HOME))
+  local directory = vim.fs.joinpath(global_cwd, "nvim", "tests")
   local native = vim.fn.exists("#nvim.dir#BufEnter") == 1
-  assert(vim.fn.filereadable(vim.fs.joinpath(directory, "verify.lua")) == 1)
-  assert(not package.loaded["nvim-tree"])
-  vim.cmd.NvimTreeToggle()
+  local listing = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+  assert(listing:find("verify.lua", 1, true), "Missing verify.lua before the first toggle")
+  assert(vim.fn.getcwd() == directory, "Wrong startup window cwd")
+  assert(vim.fn.getcwd(-1, -1) == global_cwd, "Directory startup changed the global cwd")
+  if native then
+    assert(vim.bo.filetype == "directory" and vim.bo.readonly and not package.loaded["nvim-tree"])
+  else
+    assert(vim.bo.filetype == "NvimTree")
+  end
+  vim.cmd.edit("verify.lua")
+  if not native then
+    assert(vim.wait(1000, function()
+      return #api.nvim_list_wins() == 2
+    end), "The tree did not reopen beside the file")
+  end
+  local file = vim.fs.joinpath(directory, "verify.lua")
+  assert(api.nvim_buf_get_name(0) == file, "Relative edit opened the wrong file")
+  assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), vim.fn.readfile(file)))
+
+  local original
+  if native then
+    vim.cmd.edit(directory)
+    original = api.nvim_get_current_buf()
+    vim.cmd.NvimTreeToggle()
+  end
   local tree = require("nvim-tree.api").tree
   assert(tree.is_visible() and tree.get_nodes().absolute_path == directory, "Wrong initial tree root")
-  local listing = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
-  assert(listing:find("verify.lua", 1, true), "Missing file in the initial tree")
+  local tree_buf = api.nvim_win_get_buf(tree.winid())
+  local lines = table.concat(api.nvim_buf_get_lines(tree_buf, 0, -1, false), "\n")
+  assert(lines:find("verify.lua", 1, true), "Missing file in the initial tree")
   vim.cmd.NvimTreeToggle()
   assert(not tree.is_visible())
   assert(vim.fn.getcwd(-1, -1) == global_cwd, "Opening a directory changed the global cwd")

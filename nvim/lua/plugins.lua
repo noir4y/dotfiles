@@ -57,6 +57,17 @@ return {
   {
     "nvim-tree/nvim-tree.lua",
     cmd = "NvimTreeToggle",
+    init = function()
+      vim.api.nvim_create_autocmd("VimEnter", {
+        once = true,
+        nested = true,
+        callback = function(event)
+          if vim.fn.exists("#nvim.dir#BufEnter") == 0 and vim.fn.isdirectory(event.file) == 1 then
+            vim.cmd.NvimTreeToggle()
+          end
+        end,
+      })
+    end,
     config = function()
       require("settings.filetree")
     end,
