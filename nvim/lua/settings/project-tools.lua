@@ -82,6 +82,19 @@ for _, extension in ipairs({ "js", "ts", "mjs", "mts", "cjs", "cts" }) do
 end
 table.insert(prettier_configs, ".prettierrc.toml")
 
+function M.run_prettier(cmd, opts)
+  -- none-ls runs its generators inside a Plenary coroutine.
+  local run = require("plenary.async").wrap(function(args, options, resume)
+    if not pcall(vim.system, args, options, vim.schedule_wrap(resume)) then
+      resume()
+    end
+  end, 3)
+  local result = run(cmd, opts)
+  if result and result.code == 0 and result.signal == 0 and result.stdout ~= "" then
+    return result.stdout
+  end
+end
+
 local function yaml_has_prettier(bufname, path)
   assert(vim.fn.filereadable(path) == 1, "Cannot read package.yaml")
   local dir = assert(vim.uv.fs_mkdtemp(vim.fn.tempname() .. "-XXXXXX"))
@@ -92,9 +105,10 @@ local function yaml_has_prettier(bufname, path)
     assert(vim.fn.writefile({}, fallback) == 0)
     local prettier = M.command(bufname, "node_modules/.bin", "prettier")
     local cmd = { prettier, "--find-config-path", dir .. "/input.ts" }
-    local result = vim.system(cmd, { cwd = vim.fs.dirname(bufname) }):wait(1500)
-    assert(result.code == 0 and result.signal == 0)
-    local selected = vim.trim(result.stdout)
+    local root = trusted_root
+    local output = M.run_prettier(cmd, { cwd = vim.fs.dirname(bufname), timeout = 1500 })
+    assert(output and root == trusted_root and M.trusted(bufname) and M.trusted(path))
+    local selected = vim.trim(output)
     assert(vim.fs.basename(vim.fs.dirname(selected)) == vim.fs.basename(dir))
     return vim.fs.basename(selected)
   end)

@@ -97,6 +97,29 @@ local function format_php(params, done)
   end
 end
 
+local function prettier_generator(opts)
+  local function run(params)
+    if not vim.api.nvim_buf_is_loaded(params.bufnr) or vim.api.nvim_buf_get_name(params.bufnr) ~= params.bufname then
+      return
+    end
+    local cmd = { formatter("prettier", params.bufnr) }
+    for _, arg in ipairs(opts.args(params)) do
+      table.insert(cmd, arg == "$FILENAME" and params.bufname or tostring(arg))
+    end
+    local output = tools.run_prettier(cmd, {
+      cwd = params.prettier_config and vim.fs.dirname(params.bufname) or home,
+      stdin = utils.join_at_newline(params.bufnr, params.content),
+      timeout = 5000,
+    })
+    if not output then
+      vim.notify("Prettier failed. Formatting skipped.", vim.log.levels.ERROR)
+      return
+    end
+    return { { text = output } }
+  end
+  return { opts = opts, fn = run }
+end
+
 null_ls.setup({
   root_dir = utils.root_pattern("composer.json", "package.json", "Makefile", ".git"),
   sources = {
@@ -115,6 +138,7 @@ null_ls.setup({
       end,
     }),
     null_ls.builtins.formatting.prettier.with({
+      factory = prettier_generator,
       runtime_condition = function(params)
         if tools.trusted(params.bufname) then
           local ok, config = pcall(tools.prettier_config, params.bufname)
@@ -125,12 +149,6 @@ null_ls.setup({
           params.prettier_config = config or "/dev/null"
         end
         return true
-      end,
-      dynamic_command = function(params, done)
-        done(formatter("prettier", params.bufnr))
-      end,
-      cwd = function(params)
-        return tools.trusted(params.bufname) and vim.fs.dirname(params.bufname) or home
       end,
       extra_args = function(params)
         local args = { "--single-quote", "--jsx-single-quote" }

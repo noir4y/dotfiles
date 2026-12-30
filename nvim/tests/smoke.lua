@@ -55,9 +55,12 @@ local function format(provider, pending)
     assert(not replied, "Alt-f blocked until the response")
     pending()
   end
-  assert(vim.wait(8000, function()
-    return replied
-  end), "Missing formatting response from " .. client.name)
+  assert(
+    vim.wait(8000, function()
+      return replied
+    end),
+    "Missing formatting response from " .. client.name
+  )
 end
 
 local function check_format(provider, expected)

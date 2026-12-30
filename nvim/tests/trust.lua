@@ -75,11 +75,18 @@ end
 
 vim.fn.writefile({ "module.exports = { semi: false }" }, parent .. "/prettier.config.cjs")
 vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
-local null_ls = require("null-ls")
-local method = null_ls.methods.FORMATTING
-local source = null_ls.get_source({ filetype = "typescript", method = method })[1]
+local mason = tools.mason
+tools.mason = parent .. "/mason"
+vim.fn.mkdir(tools.mason .. "/bin", "p")
+vim.fn.writefile({
+  "#!/bin/sh",
+  'case " $* " in *" --no-config "*) ;; *) exit 1 ;; esac',
+  'case " $* " in *" --no-editorconfig "*) ;; *) exit 1 ;; esac',
+  "exec " .. vim.fn.shellescape(mason .. "/bin/prettier") .. ' "$@"',
+}, tools.mason .. "/bin/prettier")
+assert(vim.fn.setfperm(tools.mason .. "/bin/prettier", "rwx------") == 1)
 check_prettier("const x = { n: 1 };")
-assert(vim.tbl_contains(source.generator.opts._last_args, "--no-config"))
+tools.mason = mason
 vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
 check_prettier("const x = { n: 1 };")
 assert(vim.uv.fs_symlink(parent .. "/prettier.config.cjs", root .. "/prettier.config.cjs"))
@@ -121,9 +128,12 @@ local function while_waiting(phase, expected, action)
   local hold, started = root .. "/src/hold-" .. phase, root .. "/src/started"
   vim.fn.writefile({}, hold)
   check_format(input, expected, function()
-    assert(vim.wait(1000, function()
-      return vim.fn.filereadable(started) == 1
-    end), "Alt-f blocked during " .. phase)
+    assert(
+      vim.wait(1000, function()
+        return vim.fn.filereadable(started) == 1
+      end),
+      "Alt-f blocked during " .. phase
+    )
     action()
     assert(vim.uv.fs_unlink(hold))
     assert(vim.uv.fs_unlink(started))
@@ -136,18 +146,7 @@ end)
 while_waiting("format", "const x={n:2}", function()
   vim.api.nvim_feedkeys("0f1r2", "xt", false)
 end)
-while_waiting("discovery", input, function()
-  vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
-end)
-vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
-for _, failure in ipairs({ "fail-format", "timeout-format", "timeout-discovery" }) do
-  local marker = root .. "/src/" .. failure
-  vim.fn.writefile({}, marker)
-  check_prettier(input)
-  assert(vim.uv.fs_unlink(marker))
-  check_prettier("const x = {n: 1};")
-end
-local function check_discovery_failure()
+local function check_failure(action, ...)
   local notify, notified = vim.notify, false
   vim.notify = function(message, level, ...)
     if type(message) == "string" and message:find("Prettier", 1, true) and level == vim.log.levels.ERROR then
@@ -156,19 +155,26 @@ local function check_discovery_failure()
       notify(message, level, ...)
     end
   end
-  local ok, err = pcall(check_prettier, input)
+  local ok, err = pcall(action, ...)
   vim.notify = notify
   assert(ok, err)
-  assert(notified, "Missing configuration error")
+  assert(notified, "Missing Prettier error")
 end
 
-vim.fn.writefile({}, root .. "/src/fail-discovery")
-check_discovery_failure()
-assert(vim.uv.fs_rename(root .. "/src/fail-discovery", root .. "/src/resolved"))
-check_prettier("const x = {n: 1};")
+check_failure(while_waiting, "discovery", input, function()
+  vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
+end)
+vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
+for _, failure in ipairs({ "fail-discovery", "timeout-discovery", "fail-format", "timeout-format" }) do
+  local marker = root .. "/src/" .. failure
+  vim.fn.writefile({}, marker)
+  check_failure(check_prettier, input)
+  assert(vim.uv.fs_unlink(marker))
+  check_prettier("const x = {n: 1};")
+end
 assert(vim.fn.setfperm(root .. "/package.yaml", "---------") == 1)
 if vim.fn.filereadable(root .. "/package.yaml") == 0 then
-  check_discovery_failure()
+  check_failure(check_prettier, input)
 end
 assert(vim.fn.setfperm(root .. "/package.yaml", "rw-------") == 1)
 check_prettier("const x = {n: 1};")

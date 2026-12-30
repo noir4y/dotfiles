@@ -135,21 +135,42 @@ local function run()
   -- Before any plugin loads, two LSPs in either order must still get a single request.
   local a, b = { id = 1, name = "one" }, { id = 2, name = "two" }
   local buf = vim.api.nvim_get_current_buf()
-  local get_clients, format = vim.lsp.get_clients, vim.lsp.buf.format
-  for _, clients in ipairs({ { a, b }, { b, a } }) do
-    local requests = {}
+  local get_clients = vim.lsp.get_clients
+  local edit = {
+    range = { start = { line = 0, character = 0 }, ["end"] = { line = 0, character = 1 } },
+    newText = "X",
+  }
+  local function request_format(clients)
+    local requests, reply = {}
     vim.lsp.get_clients = function(filter)
       assert(filter.bufnr == buf and filter.method == "textDocument/formatting")
       return clients
     end
-    vim.lsp.buf.format = function(opts)
-      assert(opts.bufnr == buf)
-      table.insert(requests, opts.id)
+    for _, client in ipairs(clients) do
+      client.offset_encoding = "utf-16"
+      function client:request(method, _, callback, bufnr)
+        assert(bufnr == buf and method == "textDocument/formatting")
+        table.insert(requests, self.id)
+        reply = callback
+        return true, 1
+      end
     end
     vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
     assert(vim.deep_equal(requests, { a.id }), "Alt-f must select one stable LSP without none-ls")
+    return reply
   end
-  vim.lsp.get_clients, vim.lsp.buf.format = get_clients, format
+  vim.api.nvim_buf_set_lines(buf, 0, -1, false, { "x" })
+  local old = request_format({ a, b })
+  local latest = request_format({ b, a })
+  old(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "x", "A superseded response changed the buffer")
+  latest(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "X")
+  local stale = request_format({ a, b })
+  vim.api.nvim_set_current_line("edited")
+  stale(nil, { edit })
+  assert(vim.api.nvim_get_current_line() == "edited")
+  vim.lsp.get_clients = get_clients
   check_leader_keys()
   assert(vim.v.errmsg == "", vim.v.errmsg)
 end
