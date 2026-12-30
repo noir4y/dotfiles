@@ -6,6 +6,7 @@ local get_text = parser.get_text_at_cursor
 local hover = require("comment-translate.ui").hover
 local original = provider.translate
 local requests = {}
+local last_text
 
 local function keys(input)
   api.nvim_feedkeys(vim.keycode(input), "xt", false)
@@ -267,6 +268,37 @@ local function check_idle()
   assert(not config.hover.auto and not config.immersive.enabled, "Automatic translation enabled")
 end
 
+local function check_manual(source, private)
+  vim.cmd.edit(source)
+  api.nvim_win_set_cursor(0, { 1, 5 })
+  for _, key in ipairs({ "<Space>th", "<Space>tc", "<Cmd>CommentTranslateHover<CR>" }) do
+    show(key)
+    assert(last_text == "sample comment", key .. " sent the wrong comment")
+    hover.close()
+  end
+  for _, key in ipairs({ "viw<Space>tr", "viw:CommentTranslateReplace<CR>" }) do
+    request(key)("translated")
+    assert(last_text == "sample", key .. " sent the wrong selection")
+    assert(api.nvim_get_current_line() == "# translated comment")
+    vim.cmd("silent undo")
+  end
+
+  vim.cmd.edit(private)
+  api.nvim_win_set_cursor(0, { 1, 5 })
+  local before = #requests
+  for _, key in ipairs({
+    "<Space>th",
+    "<Space>tc",
+    "viw<Space>tr<Esc>",
+    "<Cmd>CommentTranslateHover<CR>",
+    "viw:CommentTranslateReplace<CR>",
+  }) do
+    keys(key)
+    assert(#requests == before, key .. " requested translation in a protected file")
+    assert(api.nvim_get_current_line() == "# private comment", key .. " changed protected text")
+  end
+end
+
 local function check_immersive(source, private)
   for _, toggle in ipairs({ "<Space>tt", "<Cmd>CommentTranslateToggle<CR>" }) do
     local before = #requests
@@ -384,28 +416,23 @@ local function run()
   assert(#requests == start + 1, "Command translated a protected buffer on return")
   vim.cmd.CommentTranslateToggle()
 
-  api.nvim_win_set_cursor(0, { 1, 5 })
+  check_manual(source, private)
+  vim.cmd.CommentTranslateSetup()
+  check_idle()
+  check_manual(source, private)
   local before = #requests
-  keys("<Space>th")
-  keys("<Space>tc")
-  keys("viw<Space>tr<Esc>")
-  assert(#requests == before, "Sensitive shortcuts requested translation")
   keys("<Space>tt")
   assert(#requests == before, "Sensitive toggle requested translation")
   vim.cmd.CommentTranslateHoverToggle()
   check_idle()
 
   check_immersive(source, private)
-  vim.cmd.edit(source)
-  api.nvim_win_set_cursor(0, { 1, 5 })
-  request("viw<Space>tr")("translated")
-  assert(api.nvim_get_current_line() == "# translated comment")
-  vim.cmd("silent undo")
   vim.cmd.close()
   assert(api.nvim_get_current_buf() == previous)
 end
 
-provider.translate = function(_, _, _, callback)
+provider.translate = function(text, _, _, callback)
+  last_text = text
   table.insert(requests, callback)
 end
 local ok, err = xpcall(run, debug.traceback)
