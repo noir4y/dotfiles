@@ -1,6 +1,11 @@
 local api = vim.api
 local pending = {}
 
+local function trust_version()
+  local tools = package.loaded["settings.project-tools"]
+  return tools and tools.trust_version or 0
+end
+
 local function select_client(buf)
   local fallback
   for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf, method = "textDocument/formatting" })) do
@@ -45,9 +50,11 @@ local function format()
   end
 
   local request = { client = client }
+  local version = trust_version()
   local name, tick = api.nvim_buf_get_name(buf), api.nvim_buf_get_changedtick(buf)
   local function current()
     return pending[buf] == request
+      and trust_version() == version
       and api.nvim_buf_is_loaded(buf)
       and vim.bo[buf].modifiable
       and api.nvim_buf_get_name(buf) == name

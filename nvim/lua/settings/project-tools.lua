@@ -1,4 +1,4 @@
-local M = { mason = require("mason.settings").current.install_root_dir }
+local M = { mason = require("mason.settings").current.install_root_dir, trust_version = 0 }
 
 local trusted_root
 local function trust(dir)
@@ -7,7 +7,10 @@ local function trust(dir)
     vim.notify("Choose a valid project directory", vim.log.levels.ERROR)
     return
   end
-  trusted_root = path
+  if path ~= trusted_root then
+    trusted_root = path
+    M.trust_version = M.trust_version + 1
+  end
 end
 
 if vim.env.NVIM_TRUSTED_PROJECT and vim.startswith(vim.env.NVIM_TRUSTED_PROJECT, "/") then
@@ -95,7 +98,7 @@ function M.run_prettier(cmd, opts)
   end
 end
 
-local function yaml_has_prettier(bufname, path)
+local function yaml_has_prettier(bufname, path, is_current)
   assert(vim.fn.filereadable(path) == 1, "Cannot read package.yaml")
   local dir = assert(vim.uv.fs_mkdtemp(vim.fn.tempname() .. "-XXXXXX"))
   local manifest, fallback = dir .. "/package.yaml", dir .. "/.prettierrc"
@@ -107,6 +110,7 @@ local function yaml_has_prettier(bufname, path)
     local cmd = { prettier, "--find-config-path", dir .. "/input.ts" }
     local root = trusted_root
     local output = M.run_prettier(cmd, { cwd = vim.fs.dirname(bufname), timeout = 1500 })
+    assert(not is_current or is_current())
     assert(output and root == trusted_root and M.trusted(bufname) and M.trusted(path))
     local selected = vim.trim(output)
     assert(vim.fs.basename(vim.fs.dirname(selected)) == vim.fs.basename(dir))
@@ -119,14 +123,14 @@ local function yaml_has_prettier(bufname, path)
   return name == "package.yaml"
 end
 
-function M.prettier_config(bufname)
+function M.prettier_config(bufname, is_current)
   return M.find(bufname, prettier_configs, function(path)
     local name = vim.fs.basename(path)
     if name == "package.json" then
       local value = M.package_field(path, "prettier")
       return value and value ~= vim.NIL and value ~= 0 and value ~= ""
     end
-    return name ~= "package.yaml" or yaml_has_prettier(bufname, path)
+    return name ~= "package.yaml" or yaml_has_prettier(bufname, path, is_current)
   end)
 end
 

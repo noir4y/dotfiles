@@ -113,6 +113,7 @@ vim.fn.writefile({
   '[ "$PWD" = ' .. vim.fn.shellescape(root .. "/src") .. " ] || exit 1",
   "phase=format",
   '[ "$1" != --find-config-path ] || phase=discovery',
+  'echo "$phase" >> calls',
   'if [ -f "hold-$phase" ]; then',
   "  touch started",
   '  while [ -f "hold-$phase" ]; do sleep 0.01; done',
@@ -147,6 +148,16 @@ end)
 while_waiting("format", "const x={n:2}", function()
   vim.api.nvim_feedkeys("0f1r2", "xt", false)
 end)
+local manifest = root .. "/src/package.yaml"
+local calls = root .. "/src/calls"
+assert(vim.uv.fs_rename(manifest, manifest .. ".link"))
+vim.fn.writefile({ "name: src" }, manifest)
+vim.fn.writefile({}, calls)
+while_waiting("discovery", "const x={n:2}", function()
+  vim.api.nvim_feedkeys("0f1r2", "xt", false)
+end)
+assert(vim.deep_equal(vim.fn.readfile(calls), { "discovery" }), "A stale request kept searching parent manifests")
+assert(vim.uv.fs_rename(manifest .. ".link", manifest))
 local function check_failure(action, ...)
   local notify, messages = vim.notify, {}
   vim.notify = function(message, level, ...)
@@ -162,10 +173,12 @@ local function check_failure(action, ...)
   assert(#messages == 1, "Expected one formatting error, got " .. vim.inspect(messages))
 end
 
-check_failure(while_waiting, "discovery", input, function()
-  vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
-end)
-vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
+for _, phase in ipairs({ "discovery", "format" }) do
+  while_waiting(phase, input, function()
+    vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
+  end)
+  vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
+end
 for _, failure in ipairs({ "fail-discovery", "timeout-discovery", "fail-format", "timeout-format" }) do
   local marker = root .. "/src/" .. failure
   vim.fn.writefile({}, marker)

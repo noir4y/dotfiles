@@ -148,7 +148,7 @@ null_ls.setup({
       factory = prettier_generator,
       runtime_condition = function(params)
         if tools.trusted(params.bufname) then
-          local ok, config = pcall(tools.prettier_config, params.bufname)
+          local ok, config = pcall(tools.prettier_config, params.bufname, params.lsp_params.is_current)
           if not current(params) then
             return false
           end
