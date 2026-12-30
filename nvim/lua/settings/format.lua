@@ -52,7 +52,7 @@ api.nvim_create_autocmd({ "BufWritePre", "BufWritePost" }, {
       return
     end
     if event.event == "BufWritePre" then
-      request.saving = vim.bo[buf].modified and request.current()
+      request.saving = vim.bo[buf].modified and request.current(true)
     elseif request.saving and not vim.bo[buf].modified then
       vim.schedule(function()
         local message = "Buffer " .. buf .. " saved. Formatting canceled. Retry with Alt-f."
@@ -76,13 +76,13 @@ local function format()
   local request = { client = client }
   local version, filetype = trust_version(), vim.bo[buf].filetype
   local name, tick = api.nvim_buf_get_name(buf), api.nvim_buf_get_changedtick(buf)
-  local function current()
+  local function current(before_write)
     return pending[buf] == request
       and trust_version() == version
       and api.nvim_buf_is_loaded(buf)
       and vim.bo[buf].modifiable
       and vim.bo[buf].filetype == filetype
-      and api.nvim_buf_get_name(buf) == name
+      and (api.nvim_buf_get_name(buf) == name or (before_write and name == ""))
       and api.nvim_buf_get_changedtick(buf) == tick
   end
 
