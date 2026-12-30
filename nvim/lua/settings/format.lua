@@ -44,6 +44,27 @@ api.nvim_create_autocmd({ "BufUnload", "BufFilePost", "FileType" }, {
   end,
 })
 
+api.nvim_create_autocmd({ "BufWritePre", "BufWritePost" }, {
+  callback = function(event)
+    local buf = event.buf
+    local request = pending[buf]
+    if not request then
+      return
+    end
+    if event.event == "BufWritePre" then
+      request.saving = vim.bo[buf].modified and request.current()
+    elseif request.saving and not vim.bo[buf].modified then
+      vim.schedule(function()
+        local message = "Buffer " .. buf .. " saved. Formatting canceled. Retry with Alt-f."
+        if #message > vim.v.echospace then
+          message = "Alt-f canceled. Retry. [#" .. buf .. "]"
+        end
+        vim.notify(message, vim.log.levels.WARN)
+      end)
+    end
+  end,
+})
+
 local function format()
   local buf = api.nvim_get_current_buf()
   cancel(buf)
@@ -74,6 +95,7 @@ local function format()
     end
     snapshot = require("settings.null-ls").snapshot(buf, params)
   end
+  request.current = current
   pending[buf] = request
   request.timer = vim.defer_fn(function()
     if current() then
