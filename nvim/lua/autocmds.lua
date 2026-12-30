@@ -91,6 +91,19 @@ autocmd({ "BufNew", "BufAdd", "BufReadPre", "BufNewFile", "BufFilePost", "BufEnt
   end,
 })
 
+autocmd("TextYankPost", {
+  group = group,
+  callback = function(event)
+    if
+      sensitive.protected(event.buf)
+      and not api.nvim_get_option_info2("shada", {}).was_set
+      and not api.nvim_get_option_info2("shadafile", {}).was_set
+    then
+      vim.o.shadafile = "NONE"
+    end
+  end,
+})
+
 -- 'backupskip' matches the written path, not the target of a symlink.
 autocmd({ "BufWritePre", "FileWritePre", "FileAppendPre" }, {
   group = group,

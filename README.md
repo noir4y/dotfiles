@@ -161,6 +161,10 @@ Common secret filenames listed in `nvim/lua/sensitive.lua` opt out of write back
 
 Swap, persistent undo and automatic Copilot attachment stay disabled for the life of a buffer that held a sensitive file, even after a rename. A temporary buffer created only to exchange names during `:saveas` returns to its ordinary settings. Detection depends on filenames. Existing history and previously shared data are left intact.
 
+With the default settings, run `nvim .env.local` as usual. A yank or deletion that triggers `TextYankPost` in a protected buffer stops ShaDa writes for the rest of the session. You can still paste across buffers. Even if you switch to an ordinary file, Neovim skips all new ShaDa history on exit. Previously saved registers and history remain intact.
+
+Explicit `-i`, `'shada'` or `'shadafile'` settings take precedence and may save protected text. Scripts that call `setreg()` or suppress `TextYankPost` bypass this check. To skip ShaDa reads and writes from startup, use a separate session with `nvim -i NONE .env.local`.
+
 ### Verification
 
 Run `:checkhealth` in the terminal. From the repository root, review and stage the intended changes to `nvim/` and `logo.txt` before verifying. The verifier rejects unstaged or untracked inputs and runs the Git index in a temporary configuration, including on a clean checkout. It checks for test completion as well as a successful exit.
