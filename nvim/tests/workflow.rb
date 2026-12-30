@@ -19,11 +19,12 @@ covered = jobs.any? do |job|
   next unless job.dig("strategy", "fail-fast") == false
   next if job["continue-on-error"]
 
-  job.fetch("steps").any? do |step|
-    next if step.key?("if")
-
-    step["run"]&.strip == "nvim -l nvim/tests/verify.lua" && !step["continue-on-error"]
+  required = job.fetch("steps").reject { |step| step.key?("if") || step["continue-on-error"] }
+  install = required.index do |step|
+    step.dig("env", "RELEASE") == '${{ matrix.nvim }}' && step["run"]&.include?("$RELEASE")
   end
+  verify = required.index { |step| step["run"]&.strip == "nvim -l nvim/tests/verify.lua" }
+  install && verify && install < verify
 end
 abort "Expected independent full verification on Neovim v0.12.0 and stable" unless covered
 puts "Neovim workflow tests passed"
