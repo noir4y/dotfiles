@@ -4,9 +4,7 @@ local original = api.nvim_get_current_buf()
 local source = { "<main>", "<p>", "<?= 1+2 ?>", "</p>", "</main>" }
 local expected = { "<main>", "<p>", "<?= 1 + 2 ?>", "</p>", "</main>" }
 
-local function format()
-  api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
-end
+local format = ...
 
 local function bytes(lines, eol)
   return vim.split(table.concat(lines, eol) .. eol, "\n")

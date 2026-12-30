@@ -21,7 +21,7 @@ local function keys(input)
   api.nvim_feedkeys(vim.keycode(input), "xt", false)
 end
 
-local function expect_notification(input, pattern)
+local function expect_notification(pattern, action, ...)
   local notify, received = vim.notify, false
   vim.notify = function(message, ...)
     if type(message) == "string" and message:find(pattern, 1, true) then
@@ -30,10 +30,34 @@ local function expect_notification(input, pattern)
       notify(message, ...)
     end
   end
-  local ok, err = pcall(keys, input)
+  local ok, err = pcall(action, ...)
   vim.notify = notify
   assert(ok, err)
   assert(received, "Missing notification: " .. pattern)
+end
+
+local function format(provider, pending)
+  -- none-ls can emit LspRequest completion before it delivers the edits.
+  local client = assert(vim.lsp.get_clients({ bufnr = 0, name = provider or "null-ls" })[1])
+  local request, replied = client.request, false
+  function client:request(method, params, handler, buf)
+    if method ~= "textDocument/formatting" then
+      return request(self, method, params, handler, buf)
+    end
+    return request(self, method, params, function(...)
+      handler(...)
+      replied = true
+    end, buf)
+  end
+  keys("<A-f>")
+  client.request = request
+  if pending then
+    assert(not replied, "Alt-f blocked until the response")
+    pending()
+  end
+  assert(vim.wait(8000, function()
+    return replied
+  end), "Missing formatting response from " .. client.name)
 end
 
 local function check_format(provider, expected)
@@ -46,7 +70,7 @@ local function check_format(provider, expected)
       end
     end,
   })
-  keys("<A-f>")
+  format(provider)
   api.nvim_del_autocmd(id)
   assert(vim.deep_equal(requests, { provider }), "Expected only " .. provider .. ", got " .. vim.inspect(requests))
   assert(vim.deep_equal(api.nvim_buf_get_lines(0, 0, -1, false), expected), "Unexpected edits from " .. provider)
@@ -294,7 +318,7 @@ local function run()
   local dir = vim.fn.tempname()
   vim.fn.mkdir(dir, "p")
   vim.cmd.cd(dir)
-  expect_notification("<A-f>", "No formatter available")
+  expect_notification("No formatter available", keys, "<A-f>")
   assert(not package.loaded["settings.null-ls"], "Formatting an empty buffer loaded none-ls")
   -- FileType can start an LSP before BufReadPre or BufNewFile loads none-ls.
   vim.cmd.enew()
@@ -340,7 +364,7 @@ local function run()
   assert(not vim.bo.swapfile and not vim.bo.undofile and vim.o.clipboard == "")
   local should_attach = require("lazy.core.config").plugins["copilot.lua"].opts.should_attach
   assert(not should_attach(0))
-  expect_notification("<Space>th", "Translation disabled for sensitive files")
+  expect_notification("Translation disabled for sensitive files", keys, "<Space>th")
   check_tree()
   vim.cmd.file("renamed.txt")
   assert(not should_attach(0), "A renamed sensitive buffer could attach to Copilot")
@@ -409,7 +433,7 @@ local function run()
   check_dap("DAP UI", 7)
   require("dap").repl.open()
   check_dap("REPL", 2)
-  dofile(vim.fs.joinpath(tests, "php.lua"))
+  assert(loadfile(vim.fs.joinpath(tests, "php.lua")))(format)
 
   -- A diagnostic on stdout must not replace the buffer, even with a zero exit status.
   vim.fn.mkdir("vendor/bin", "p")
@@ -417,12 +441,12 @@ local function run()
   vim.fn.writefile({ "#!/bin/sh", "cat >/dev/null", 'echo "ERROR: failed near <?php"' }, bin)
   assert(vim.fn.setfperm(bin, "rwx------") == 1)
   api.nvim_buf_set_lines(0, 0, -1, false, { "<p><?= 1+2 ?></p>" })
-  expect_notification("<A-f>", "PHPCBF failed")
+  expect_notification("PHPCBF failed", format)
   assert(api.nvim_get_current_line() == "<p><?= 1+2 ?></p>")
   vim.fn.writefile({ "#!/bin/sh", "sed 's/1+2/1 + 2/'", "exit 1" }, bin)
-  keys("<A-f>")
+  format()
   assert(api.nvim_get_current_line() == "<p><?= 1 + 2 ?></p>")
-  dofile(vim.fs.joinpath(tests, "trust.lua"))
+  assert(loadfile(vim.fs.joinpath(tests, "trust.lua")))(format)
   check_gitsigns()
   assert(vim.v.errmsg == "", vim.v.errmsg)
   print("Neovim smoke tests passed")

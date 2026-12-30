@@ -1,4 +1,5 @@
 -- Called by smoke.lua in a dedicated process. Use one config across starts, as :lsp restart does.
+local format = ...
 local tools = require("settings.project-tools")
 local tmp = vim.fn.tempname()
 vim.fn.mkdir(tmp, "p")
@@ -58,9 +59,9 @@ local function open_buffer(path)
   )
 end
 
-local function check_format(input, expected)
+local function check_format(input, expected, pending)
   vim.api.nvim_buf_set_lines(0, 0, -1, false, { input })
-  vim.api.nvim_feedkeys(vim.keycode("<A-f>"), "xt", false)
+  format("null-ls", pending)
   local actual = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), "\n")
   assert(actual == expected, "Expected " .. expected .. ", got " .. actual)
 end
@@ -103,12 +104,49 @@ vim.fn.mkdir(vim.fs.dirname(prettier), "p")
 vim.fn.writefile({
   "#!/bin/sh",
   '[ "$PWD" = ' .. vim.fn.shellescape(root .. "/src") .. " ] || exit 1",
-  '[ "$1" != --find-config-path ] || [ ! -f fail-discovery ] || exit 1',
+  "phase=format",
+  '[ "$1" != --find-config-path ] || phase=discovery',
+  'if [ -f "hold-$phase" ]; then',
+  "  touch started",
+  '  while [ -f "hold-$phase" ]; do sleep 0.01; done',
+  "fi",
+  'if [ -f "fail-$phase" ]; then echo partial; echo failed >&2; exit 2; fi',
+  'if [ -f "timeout-$phase" ]; then echo partial; exec sleep 7; fi',
   "cd .. || exit 1",
   "exec " .. vim.fn.shellescape(tools.mason .. "/bin/prettier") .. ' "$@"',
 }, prettier)
 assert(vim.fn.setfperm(prettier, "rwx------") == 1)
 check_prettier("const x = {n: 1};")
+local function while_waiting(phase, expected, action)
+  local hold, started = root .. "/src/hold-" .. phase, root .. "/src/started"
+  vim.fn.writefile({}, hold)
+  check_format(input, expected, function()
+    assert(vim.wait(1000, function()
+      return vim.fn.filereadable(started) == 1
+    end), "Alt-f blocked during " .. phase)
+    action()
+    assert(vim.uv.fs_unlink(hold))
+    assert(vim.uv.fs_unlink(started))
+  end)
+end
+while_waiting("discovery", "const x = {n: 1};", function()
+  vim.api.nvim_feedkeys("0l", "xt", false)
+  assert(vim.fn.col(".") == 2)
+end)
+while_waiting("format", "const x={n:2}", function()
+  vim.api.nvim_feedkeys("0f1r2", "xt", false)
+end)
+while_waiting("discovery", input, function()
+  vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
+end)
+vim.cmd("TrustProject " .. vim.fn.fnameescape(root))
+for _, failure in ipairs({ "fail-format", "timeout-format", "timeout-discovery" }) do
+  local marker = root .. "/src/" .. failure
+  vim.fn.writefile({}, marker)
+  check_prettier(input)
+  assert(vim.uv.fs_unlink(marker))
+  check_prettier("const x = {n: 1};")
+end
 local function check_discovery_failure()
   local notify, notified = vim.notify, false
   vim.notify = function(message, level, ...)
