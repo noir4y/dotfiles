@@ -5,6 +5,8 @@ cmp.setup({
   mapping = map.preset.insert({
     ["<Tab>"] = map.select_next_item(),
     ["<S-Tab>"] = map.select_prev_item(),
+    ["<Down>"] = map.select_next_item(),
+    ["<Up>"] = map.select_prev_item(),
     ["<C-d>"] = map.scroll_docs(-4),
     ["<C-f>"] = map.scroll_docs(4),
     ["<C-a>"] = map.complete(),

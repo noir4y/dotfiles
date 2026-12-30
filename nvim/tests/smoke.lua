@@ -192,30 +192,67 @@ local function check_completion()
   vim.cmd.enew()
   keys("iapplefruit")
   local cmp = require("cmp")
-  vim.keymap.set("i", "<Plug>(QueueEnter)", function()
-    -- nvim-cmp queues Tab's edit. Enter must follow that edit in the input queue.
-    api.nvim_feedkeys(vim.keycode("<CR><Plug>(CheckClosed)x<Esc>"), "t", false)
+  vim.keymap.set("i", "<Plug>(QueueCheck)", function()
+    -- nvim-cmp appends the edit to the input queue and schedules its release.
+    api.nvim_feedkeys(vim.keycode("<Plug>(CheckCompletion)"), "t", false)
   end, { buffer = true })
 
-  local function enter(selection, expected)
+  local function complete(words, input, expected)
     local ready, closed
+    local previews = {}
+    local last = input[#input]
     vim.keymap.set("i", "<Plug>(WaitForCompletion)", function()
       ready = vim.wait(2000, cmp.visible)
-        and cmp.get_entries()[1].completion_item.label == "applefruit"
+        and #cmp.get_entries() == #vim.split(words, " ")
         and not cmp.get_selected_entry()
     end, { buffer = true })
-    vim.keymap.set("i", "<Plug>(CheckClosed)", function()
-      closed = not cmp.visible()
+    vim.keymap.set("i", "<Plug>(CheckCompletion)", function()
+      local released = false
+      vim.schedule(function()
+        released = true
+      end)
+      assert(vim.wait(2000, function()
+        return released
+      end))
+      local next_key = input[#previews + 2]
+      if next_key then
+        table.insert(previews, api.nvim_get_current_line())
+        api.nvim_feedkeys(vim.keycode(next_key .. "<Plug>(QueueCheck)"), "t", false)
+      else
+        closed = not cmp.visible()
+        local finish = last == "<CR>" and "x<Esc>" or "<Esc>"
+        api.nvim_feedkeys(vim.keycode(finish), "t", false)
+      end
     end, { buffer = true })
-    api.nvim_buf_set_lines(0, 1, -1, false, { "  ap" })
-    keys("GA<C-a><Plug>(WaitForCompletion)" .. selection .. "<Plug>(QueueEnter)")
-    assert(ready, "Expected an unselected applefruit completion")
-    assert(closed, "Enter left the completion menu open")
-    local lines = api.nvim_buf_get_lines(0, 0, -1, false)
-    assert(vim.deep_equal(lines, expected), "Unexpected lines after Enter: " .. vim.inspect(lines))
+    api.nvim_buf_set_lines(0, 0, -1, false, { words, "  ap" })
+    local confirmed = false
+    local unsubscribe = cmp.event:on("confirm_done", function()
+      confirmed = true
+    end)
+    keys("GA<C-a><Plug>(WaitForCompletion)" .. input[1] .. "<Plug>(QueueCheck)")
+    unsubscribe()
+    local sequence = table.concat(input)
+    assert(ready, "Expected unselected completions for " .. words)
+    assert(closed, sequence .. " left the completion menu open")
+    assert(confirmed == (last == "<C-y>"), "Unexpected confirmation state after " .. sequence)
+    local actual = api.nvim_buf_get_lines(0, 0, -1, false)
+    assert(vim.deep_equal(actual, expected), "Unexpected lines after " .. sequence .. ": " .. vim.inspect(actual))
+    return previews
   end
-  enter("<Tab>", { "applefruit", "  applefruitx" })
-  enter("", { "applefruit", "  ap", "  x" })
+
+  complete("applefruit", { "<Tab>", "<CR>" }, { "applefruit", "  applefruitx" })
+  complete("applefruit", { "<CR>" }, { "applefruit", "  ap", "  x" })
+  complete("applefruit", { "<Down>", "<C-y>" }, { "applefruit", "  applefruit" })
+  for _, pair in ipairs({ { "<Down>", "<Tab>" }, { "<Up>", "<S-Tab>" } }) do
+    local input = { pair[1], pair[2], "<C-e>" }
+    local single = complete("applefruit", input, { "applefruit", "  ap" })
+    assert(vim.deep_equal(single, { "  applefruit", "  ap" }), "Unexpected wraparound: " .. vim.inspect(single))
+    local words = "applefruit apricot"
+    local multiple = complete(words, input, { words, "  ap" })
+    table.sort(multiple)
+    assert(vim.deep_equal(multiple, { "  applefruit", "  apricot" }), "Unexpected previews: " .. vim.inspect(multiple))
+  end
+  complete("applefruit", { "<Down>", "<CR>" }, { "applefruit", "  applefruitx" })
   vim.cmd("bwipeout!")
 end
 
