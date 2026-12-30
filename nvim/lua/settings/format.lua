@@ -57,7 +57,7 @@ api.nvim_create_autocmd({ "BufWritePre", "BufWritePost" }, {
       vim.schedule(function()
         local message = "Buffer " .. buf .. " saved. Formatting canceled. Retry with Alt-f."
         if #message > vim.v.echospace then
-          message = "Alt-f canceled. Retry. [#" .. buf .. "]"
+          message = ("Retry Alt-f [#" .. buf .. "]"):sub(1, vim.v.echospace)
         end
         vim.notify(message, vim.log.levels.WARN)
       end)
