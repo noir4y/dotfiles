@@ -118,7 +118,21 @@ Options:
 3. Launch `nvim` to trigger automatic plugin installation.
 4. Open a source file and let Mason and Tree-sitter finish installing tools and parsers. Run `:MasonInstall php-debug-adapter` for PHP debugging. Restart Neovim after the initial installation.
 5. Start `herdr` and confirm keybindings.
-6. Launch `lazygit` and check `delta` integration output.
+6. Follow the steps below to enable delta in LazyGit.
+
+### Enable delta in LazyGit
+
+After either installation method, run these commands from the repository root. LazyGit can migrate its configuration on startup, so give it a copy of `lazygit.yml`.
+
+```zsh
+if lazygit_dir="$(lazygit --print-config-dir)" && [[ ! -e "$lazygit_dir/config.yml" ]]; then
+  mkdir -p "$lazygit_dir" && cp -n lazygit.yml "$lazygit_dir/config.yml"
+fi
+```
+
+This leaves an existing `config.yml` untouched. If you already have one, merge the delta command from `lazygit.yml` into your diff settings. The optional `C` shortcut requires a separate `~/.local/bin/lazygit-commit` helper.
+
+Launch `lazygit` in a repository with a modified file. Select the file and check that the diff shows line numbers and side-by-side changes.
 
 ## Key Workflows
 
