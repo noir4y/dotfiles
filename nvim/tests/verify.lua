@@ -49,7 +49,7 @@ local env = {
   GIT_ALLOW_PROTOCOL = "file",
 }
 assert(fn.mkdir(env.HOME) == 1)
-local function check(name, full, argument)
+local function check(name, full, ...)
   local cmd = { vim.v.progpath, "--headless", "-i", "NONE" }
   if full then
     -- Don't let the integration suite refresh Mason's registry or install missing tools.
@@ -65,9 +65,7 @@ local function check(name, full, argument)
   local path = "nvim/tests/" .. name .. ".lua"
   assert(fn.filereadable(join(tmp, path)) == 1, "Missing from Git: " .. path)
   vim.list_extend(cmd, { "-c", "luafile " .. path })
-  if argument then
-    table.insert(cmd, argument)
-  end
+  vim.list_extend(cmd, { ... })
   local result = vim.system(cmd, { cwd = tmp, clear_env = true, env = env, timeout = 60000 }):wait()
   local output = result.stdout .. result.stderr
   -- An early error or :quit can still produce exit status zero.
@@ -169,3 +167,21 @@ for _, name in ipairs({ "bin", "packages" }) do
 end
 check("smoke", true)
 check("directory", true, "nvim/tests")
+
+for _, dir in ipairs({ "one", "two", "three" }) do
+  assert(fn.mkdir(join(tmp, dir)) == 1)
+  fn.writefile({ dir .. " content" }, join(tmp, dir, "demo.txt"))
+  fn.writefile({}, join(tmp, dir, "only-" .. dir .. ".txt"))
+end
+fn.writefile({ "old content" }, join(tmp, "old.txt"))
+check("directory", true, "one", "two")
+check("directory", true, "one", "two", "three")
+check("directory", true, "one")
+check("directory", true, "-O", "one", "two")
+check("directory", true, "-O", "one", "one")
+check("directory", true, "-p", "one", "two")
+check("directory", true, "-O", "old.txt", "one")
+if fn.has("nvim-0.13") == 0 then
+  check("directory", true, "+NvimTreeToggle", "nvim/tests")
+  check("directory", true, "-p", "old.txt", "one")
+end

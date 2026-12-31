@@ -146,7 +146,8 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 - You can move the cursor while the formatter runs. Neovim discards the result if you edit the text, rename the buffer, change the filetype or switch trusted projects. Press `Alt-f` again to format your changes. Wait for the edits to appear before saving.
 - PHP formatting requires PHP CLI and PHPCBF. Intelephense formatting is disabled. Templates use LF internally and keep the buffer's line endings on write. EditorConfig controls whitespace on save.
 - `nvim subdir` shows the directory immediately. From that view, `:edit demo.lua` opens `subdir/demo.lua`. The global working directory stays where you started Neovim.
-- On Neovim 0.12, nvim-tree opens for a directory argument and sets the window's working directory. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.
+- On Neovim 0.12, `:next` and `:edit ../other` set the window's working directory when they open a directory. A single window uses nvim-tree. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.
+- On 0.12, `nvim -O one two` and `nvim -p one two` use Neovim's bundled netrw for independent directory listings. Each window keeps its own working directory. You can still open nvim-tree with `<leader>n`.
 - Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in read-only listing, it handles directories at startup and on `:edit` even after the tree opens.
 - On 0.12, reopening the tree follows the current file and keeps a selected subtree for files inside it. For a new file, it honors `:cd` and `:lcd`. Use `:NvimTreeToggle .` to show the working directory even when the current file is elsewhere.
 - Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help.
@@ -189,7 +190,7 @@ The offline `--core` check needs Git and Neovim 0.12 or newer. It checks Lua syn
 
 The [integration workflow](.github/workflows/nvim-integration.yml) runs the full command weekly on Neovim 0.12.0 and the latest stable release. You can also run it manually from the Actions tab on a trusted branch.
 
-The full command also starts Neovim with the locked plugins and runs `smoke.lua` for manual translation, PHP formatting and project trust. A second process runs `directory.lua` with a directory as its startup argument. It requires the matching local lazy.nvim plugin checkouts, installed Tree-sitter parsers, Mason tools, PHP CLI, Node.js and the PHP debug adapter. It exports the pinned plugin sources, reuses installed tools and simulates translation responses. It exercises the local toolchain, so run it only on a checkout you trust. See the [regression checks](nvim/tests/README.md) for the operations covered.
+The full command also starts Neovim with the locked plugins and runs `smoke.lua` for manual translation, PHP formatting and project trust. Separate sessions run `directory.lua` with single and multiple arguments, splits and tabs. It requires the matching local lazy.nvim plugin checkouts, installed Tree-sitter parsers, Mason tools, PHP CLI, Node.js and the PHP debug adapter. It exports the pinned plugin sources, reuses installed tools and simulates translation responses. It exercises the local toolchain, so run it only on a checkout you trust. See the [regression checks](nvim/tests/README.md) for the operations covered.
 
 ## Repository Layout
 
