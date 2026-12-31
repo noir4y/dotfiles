@@ -60,13 +60,16 @@ if not sync_cwd then
   -- The public get_nodes() copies every node, even for a root lookup.
   local explorer = require("nvim-tree.core").get_explorer
 
-  local initial = vim.api.nvim_buf_get_name(0)
-  if vim.v.vim_did_enter == 0 and vim.fn.isdirectory(initial) == 1 then
-    vim.cmd.lcd({ args = { initial }, magic = { file = false, bar = false } })
-    vim.api.nvim_create_user_command("NvimTreeToggle", function(opts)
-      api.tree.toggle({ path = opts.args, current_window = vim.v.vim_did_enter == 0 })
-    end, { nargs = "?", complete = "dir", desc = "nvim-tree: toggle" })
-  end
+  vim.api.nvim_create_user_command("NvimTreeToggle", function(opts)
+    local path = vim.api.nvim_buf_get_name(0)
+    local initial = vim.v.vim_did_enter == 0 and vim.fn.isdirectory(path) == 1
+    if initial then
+      vim.bo.buflisted = false
+      vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
+    end
+    local first_listing = opts.args == "" and vim.bo.filetype == "netrw" and not explorer()
+    api.tree.toggle({ path = first_listing and path or opts.args, current_window = initial })
+  end, { nargs = "?", complete = "dir", desc = "nvim-tree: toggle" })
 
   vim.api.nvim_create_user_command("NvimTreeFindFile", function()
     api.tree.find_file({ open = true, focus = true, update_root = true })

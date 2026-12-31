@@ -58,28 +58,34 @@ return {
     "nvim-tree/nvim-tree.lua",
     cmd = "NvimTreeToggle",
     init = function()
-      local background_split, origin
+      local new_split
       local function enter_directory(event)
+        local win = vim.api.nvim_get_current_win()
         if event.event == "WinLeave" then
-          origin = background_split and origin or require("privacy-state").focused_win
-          background_split = nil
-        elseif event.event == "WinNew" and origin then
-          local focused = vim.fn.win_id2win(origin)
-          if focused > 0 and vim.fn.winnr("#") ~= focused then
-            background_split = vim.api.nvim_get_current_win()
-            if vim.fn.haslocaldir(focused) == 1 and vim.fn.haslocaldir() == 0 then
-              -- Otherwise win_execute() restores the foreground window's local cwd as the global cwd.
-              vim.cmd("noautocmd lcd .")
-            end
+          new_split = nil
+        elseif event.event == "WinNew" then
+          new_split = win
+          local tab, nr = unpack(vim.fn.win_id2tabwin(require("privacy-state").focused_win))
+          if nr > 0 and vim.fn.haslocaldir(nr, tab) == 1 and vim.fn.haslocaldir() == 0 then
+            -- Otherwise win_execute() restores the foreground window's local cwd as the global cwd.
+            vim.cmd("noautocmd lcd .")
+            vim.w.restore_global_cwd = true
           end
-        end
-        if background_split == vim.api.nvim_get_current_win() then
-          return
+        elseif event.event == "WinEnter" and new_split ~= win and vim.w.restore_global_cwd then
+          vim.w.restore_global_cwd = nil
+          vim.cmd.cd({
+            args = { vim.fn.getcwd(-1, -1) },
+            magic = { file = false, bar = false },
+            mods = { noautocmd = true },
+          })
         end
 
         local path = vim.api.nvim_buf_get_name(event.buf)
         local buf = vim.bo[event.buf]
         if buf.buftype ~= "" or vim.fn.isdirectory(path) == 0 then
+          if event.event == "BufEnter" then
+            new_split = nil
+          end
           vim.w.directory_buf = nil
           return
         end
@@ -88,6 +94,16 @@ return {
           return
         end
         local multiple = #vim.api.nvim_list_wins() > 1
+        if new_split == win and event.event == "BufEnter" then
+          new_split = nil
+          -- win_execute() can restore the original window without another WinEnter.
+          vim.schedule(function()
+            if win == vim.api.nvim_get_current_win() and event.buf == vim.api.nvim_get_current_buf() then
+              enter_directory(event)
+            end
+          end)
+          return
+        end
         if multiple and not require("autocmds").is_focused_window() then
           return
         end
@@ -133,7 +149,17 @@ return {
             nested = true,
             callback = enter_directory,
           })
+          local first = vim.api.nvim_get_current_win()
           enter_directory(event)
+          for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+            local buf = vim.api.nvim_win_get_buf(win)
+            if win ~= first and vim.fn.isdirectory(vim.api.nvim_buf_get_name(buf)) == 1 then
+              vim.api.nvim_set_current_win(win)
+            end
+          end
+          if vim.api.nvim_get_current_win() ~= first then
+            vim.api.nvim_set_current_win(first)
+          end
         end,
       })
     end,

@@ -37,7 +37,27 @@ local function check_switch(global_cwd, native)
   end
 
   check_first()
+  local target = (split or tabs) and vim.v.argv[#vim.v.argv] or "two"
+  if split and not native then
+    local other = api.nvim_win_get_buf(vim.fn.win_getid(2))
+    local listing = table.concat(api.nvim_buf_get_lines(other, 0, -1, false), "\n")
+    assert(listing:find("only-" .. target .. ".txt", 1, true), "Empty startup split")
+    assert(vim.fn.getcwd(2) == vim.fs.joinpath(global_cwd, target), "Wrong startup split cwd")
+  end
+  if file_first and tabs then
+    for _, win in ipairs({ first, vim.fn.win_getid(1, 2) }) do
+      vim.fn.win_execute(win, "split two")
+      vim.cmd.edit("old.txt")
+      assert(api.nvim_get_current_line() == "old content", "Temporary split changed the relative path")
+    end
+    return
+  end
   if not native and tabs then
+    vim.cmd("normal -")
+    vim.cmd.NvimTreeToggle()
+    assert(require("nvim-tree.api").tree.get_nodes().absolute_path == global_cwd, "First toggle missed netrw root")
+    vim.cmd.NvimTreeToggle()
+    vim.cmd.edit(".")
     check_toggle("one")
   end
   if split then
@@ -55,14 +75,20 @@ local function check_switch(global_cwd, native)
   else
     vim.cmd.edit("../two")
   end
-  local target = (split or tabs) and vim.v.argv[#vim.v.argv] or "two"
   check_listing(target)
   if not native and tabs then
     check_toggle(target)
   elseif not native and file_first then
     vim.fn.win_execute(first, "aboveleft split old.txt")
     assert(vim.fn.getcwd(-1, -1) == global_cwd, "Background file split changed the global cwd")
-    api.nvim_win_close(vim.fn.win_getid(1), false)
+    local listing = api.nvim_get_current_win()
+    vim.cmd.cd("../two")
+    api.nvim_set_current_win(vim.fn.win_getid(1))
+    assert(vim.fn.haslocaldir() == 0 and vim.fn.getcwd() == vim.fs.joinpath(global_cwd, "two"), "Split ignored :cd")
+    vim.cmd.cd(global_cwd)
+    vim.cmd.close()
+    api.nvim_set_current_win(listing)
+    vim.cmd.lcd(target)
     check_listing(target)
   end
   vim.cmd.edit("demo.txt")
@@ -145,6 +171,12 @@ local function run()
     assert(vim.bo.filetype == "NvimTree")
     assert(vim.fn.winnr("$") == 1, "Unexpected startup split")
     if vim.list_contains(vim.v.argv, "+NvimTreeToggle") then
+      vim.cmd.lcd("../lua")
+      vim.cmd.NvimTreeToggle()
+      vim.cmd.edit("plugins.lua")
+      assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(global_cwd, "nvim/lua/plugins.lua"), "Toggle reset :lcd")
+      return
+    else
       local tree = require("nvim-tree.api")
       tree.marks.toggle(tree.tree.get_nodes().nodes[1])
       vim.cmd.edit(".")
