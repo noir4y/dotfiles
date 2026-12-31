@@ -167,6 +167,9 @@ for _, name in ipairs({ "bin", "packages" }) do
 end
 check("smoke", true)
 check("directory", true, "nvim/tests")
+if fn.has("nvim-0.13") == 0 then
+  check("directory", true, "+NvimTreeToggle", "nvim/tests")
+end
 
 for _, dir in ipairs({ "one", "two", "three" }) do
   assert(fn.mkdir(join(tmp, dir)) == 1)

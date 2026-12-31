@@ -28,7 +28,18 @@ local function check_switch(global_cwd, native)
     end
   end
 
+  local function check_toggle(dir)
+    vim.cmd.NvimTreeToggle()
+    local tree = require("nvim-tree.api").tree
+    assert(tree.get_nodes().absolute_path == vim.fs.joinpath(global_cwd, dir), "Toggle missed " .. dir)
+    vim.cmd.NvimTreeToggle()
+    check_listing(dir)
+  end
+
   check_first()
+  if not native and tabs then
+    check_toggle("one")
+  end
   if split then
     vim.cmd.wincmd("w")
   elseif tabs then
@@ -46,6 +57,14 @@ local function check_switch(global_cwd, native)
   end
   local target = (split or tabs) and vim.v.argv[#vim.v.argv] or "two"
   check_listing(target)
+  if not native and tabs then
+    check_toggle(target)
+  elseif not native and file_first then
+    vim.fn.win_execute(first, "aboveleft split old.txt")
+    assert(vim.fn.getcwd(-1, -1) == global_cwd, "Background file split changed the global cwd")
+    api.nvim_win_close(vim.fn.win_getid(1), false)
+    check_listing(target)
+  end
   vim.cmd.edit("demo.txt")
   local settled = false
   vim.schedule(function()
@@ -64,6 +83,15 @@ local function check_switch(global_cwd, native)
     check_first()
     if not native and file_first then
       vim.cmd.vsplit()
+      local foreground = api.nvim_get_current_win()
+      vim.fn.win_execute(first, "split two")
+      vim.cmd.edit("old.txt")
+      assert(api.nvim_get_current_line() == "old content", "Background split redirected a relative edit")
+      local background = vim.fn.bufwinid(vim.fs.joinpath(global_cwd, "two"))
+      api.nvim_set_current_win(background)
+      assert(vim.fn.getcwd() == vim.fs.joinpath(global_cwd, "two"), "Missing split cwd on focus")
+      vim.cmd.close()
+      api.nvim_set_current_win(foreground)
       vim.fn.win_execute(first, "edit two")
       assert(vim.fn.getcwd() == global_cwd, "Background directory changed the foreground cwd")
       api.nvim_set_current_win(first)
@@ -115,6 +143,14 @@ local function run()
     assert(vim.bo.filetype == "directory" and vim.bo.readonly and not package.loaded["nvim-tree"])
   else
     assert(vim.bo.filetype == "NvimTree")
+    assert(vim.fn.winnr("$") == 1, "Unexpected startup split")
+    if vim.list_contains(vim.v.argv, "+NvimTreeToggle") then
+      local tree = require("nvim-tree.api")
+      tree.marks.toggle(tree.tree.get_nodes().nodes[1])
+      vim.cmd.edit(".")
+      assert(#tree.marks.list() == 1, "Reloading the directory dropped the bookmark")
+      tree.marks.clear()
+    end
   end
   vim.cmd.edit("verify.lua")
   if not native then

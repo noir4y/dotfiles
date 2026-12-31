@@ -58,7 +58,25 @@ return {
     "nvim-tree/nvim-tree.lua",
     cmd = "NvimTreeToggle",
     init = function()
+      local background_split, origin
       local function enter_directory(event)
+        if event.event == "WinLeave" then
+          origin = background_split and origin or require("privacy-state").focused_win
+          background_split = nil
+        elseif event.event == "WinNew" and origin then
+          local focused = vim.fn.win_id2win(origin)
+          if focused > 0 and vim.fn.winnr("#") ~= focused then
+            background_split = vim.api.nvim_get_current_win()
+            if vim.fn.haslocaldir(focused) == 1 and vim.fn.haslocaldir() == 0 then
+              -- Otherwise win_execute() restores the foreground window's local cwd as the global cwd.
+              vim.cmd("noautocmd lcd .")
+            end
+          end
+        end
+        if background_split == vim.api.nvim_get_current_win() then
+          return
+        end
+
         local path = vim.api.nvim_buf_get_name(event.buf)
         local buf = vim.bo[event.buf]
         if buf.buftype ~= "" or vim.fn.isdirectory(path) == 0 then
@@ -99,7 +117,7 @@ return {
             vim.cmd.split()
             tree.close()
           end
-          tree.open({ path = path, current_window = true })
+          tree.open({ current_window = true })
         end
       end
 
