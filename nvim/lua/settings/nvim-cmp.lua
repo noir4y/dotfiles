@@ -2,11 +2,6 @@ local cmp = require("cmp")
 local feedkeys = require("cmp.utils.feedkeys")
 local map = cmp.mapping
 
-local function restore_input()
-  -- A confirmed snippet queues its placeholder selection during the edit.
-  feedkeys.call("", "n", vim.fn.inputrestore)
-end
-
 local function ordered(action, hidden)
   return function(fallback)
     if not cmp.visible() then
@@ -15,18 +10,26 @@ local function ordered(action, hidden)
 
     -- cmp schedules the previous preview's release and appends the next edit after typeahead.
     vim.wait(0)
-    if vim.fn.getchar(1) == 0 or vim.fn.inputsave() ~= 0 then
-      return action(fallback)
-    end
-
-    local ok, err = pcall(function()
-      action(fallback)
-      feedkeys.call("", "n", restore_input)
-    end)
+    local saved = vim.fn.getchar(1) ~= 0 and vim.fn.inputsave() == 0
+    local ok, err = pcall(action, fallback)
     if not ok then
-      vim.fn.inputrestore()
+      if saved then
+        vim.fn.inputrestore()
+      end
       error(err, 0)
     end
+
+    -- cmp sends one Backspace per character, even for consecutive spaces.
+    local options = vim.bo[vim.api.nvim_get_current_buf()]
+    local softtabstop = options.softtabstop
+    options.softtabstop = 0
+    feedkeys.call("", "n", function()
+      options.softtabstop = softtabstop
+      if saved then
+        -- A confirmed snippet queues its placeholder selection during the edit.
+        feedkeys.call("", "n", vim.fn.inputrestore)
+      end
+    end)
   end
 end
 

@@ -192,10 +192,6 @@ local function check_completion()
   vim.cmd.enew()
   keys("iapplefruit")
   local cmp = require("cmp")
-  vim.keymap.set("i", "<Plug>(QueueCheck)", function()
-    -- nvim-cmp appends the edit to the input queue and schedules its release.
-    api.nvim_feedkeys(vim.keycode("<Plug>(CheckCompletion)"), "t", false)
-  end, { buffer = true })
 
   local function complete(words, input, expected, prefix)
     local ready, closed, mode
@@ -206,31 +202,28 @@ local function check_completion()
         and #cmp.get_entries() == #vim.split(words, " ")
         and not cmp.get_selected_entry()
     end, { buffer = true })
-    vim.keymap.set("i", "<Plug>(CheckCompletion)", function()
-      local released = false
-      vim.schedule(function()
-        released = true
-      end)
-      assert(vim.wait(2000, function()
-        return released
-      end))
-      local next_key = input[#previews + 2]
-      if next_key then
-        table.insert(previews, api.nvim_get_current_line())
-        api.nvim_feedkeys(vim.keycode(next_key .. "<Plug>(QueueCheck)"), "t", false)
-      else
-        closed = not cmp.visible()
-        mode = api.nvim_get_mode().mode
-        local finish = vim.endswith(sequence, "<CR>") and "x<Esc>" or "<Esc>"
-        api.nvim_feedkeys(vim.keycode(finish), "t", false)
-      end
-    end, { buffer = true })
+    local id = api.nvim_create_autocmd("SafeState", {
+      buffer = 0,
+      callback = vim.schedule_wrap(function()
+        local next_key = input[#previews + 2]
+        if next_key then
+          table.insert(previews, api.nvim_get_current_line())
+          api.nvim_feedkeys(vim.keycode(next_key), "t", false)
+        else
+          closed = not cmp.visible()
+          mode = api.nvim_get_mode().mode
+          local finish = vim.endswith(sequence, "<CR>") and "x<Esc>" or "<Esc>"
+          api.nvim_feedkeys(vim.keycode(finish), "t", false)
+        end
+      end),
+    })
     api.nvim_buf_set_lines(0, 0, -1, false, { words, prefix or "  ap" })
     local confirmed = false
     local unsubscribe = cmp.event:on("confirm_done", function()
       confirmed = true
     end)
-    keys("GA<C-a><Plug>(WaitForCompletion)" .. input[1] .. "<Plug>(QueueCheck)")
+    api.nvim_feedkeys(vim.keycode("GA<C-a><Plug>(WaitForCompletion)" .. input[1]), "xt!", false)
+    api.nvim_del_autocmd(id)
     unsubscribe()
     assert(ready, "Expected unselected completions for " .. words)
     assert(closed, sequence .. " left the completion menu open")
@@ -274,6 +267,12 @@ local function check_completion()
   cmp.setup.buffer({ sources = { { name = "with_edit" } } })
   complete("fruit", { "<Down><CR>" }, { "fruit", "  applefruitx" })
   complete("fruit", { "<Down><C-y>" }, { "import fruit", "  applefruit" })
+  item.insertText = "apple  pie"
+  for _, input in ipairs({ { "<Down><C-y>" }, { "<Down>", "<C-y>" } }) do
+    complete("fruit", input, { "import fruit", "let user = apple  pie" }, "let user = ap")
+  end
+  complete("fruit", { "<Down><C-e>" }, { "fruit", "let user = ap" }, "let user = ap")
+  assert(vim.bo.softtabstop == 2, "Completion changed softtabstop")
   item.insertTextFormat = vim.lsp.protocol.InsertTextFormat.Snippet
   item.insertText = "applefruit(${1:arg})$0"
   complete("fruit", { "<Down><C-y>x" }, { "import fruit", "  applefruit(x)" })
