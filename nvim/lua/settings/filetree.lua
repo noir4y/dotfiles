@@ -64,6 +64,27 @@ if not sync_cwd then
     return vim.bo.filetype == "netrw" and vim.b.netrw_curdir or vim.api.nvim_buf_get_name(0)
   end
 
+  local function close_tree()
+    local last = #vim.api.nvim_list_wins() == 1
+    api.tree.close()
+    -- The last tree opens a listed buffer in a split. Leave a directory argument
+    -- for :next before the split's scheduled handler changes cwd and reopens it.
+    if last and vim.fn.isdirectory(vim.api.nvim_buf_get_name(0)) == 1 then
+      vim.cmd.enew()
+    end
+  end
+
+  api.events.subscribe(api.events.Event.TreeAttachedPost, function(buf)
+    vim.keymap.set("n", "q", close_tree, { buf = buf, silent = true, nowait = true, desc = "nvim-tree: Close" })
+    vim.api.nvim_buf_create_user_command(buf, "NvimTreeClose", close_tree, { bar = true })
+    vim.api.nvim_buf_create_user_command(buf, "NvimTreeToggle", close_tree, { nargs = "?", complete = "dir" })
+    vim.api.nvim_buf_create_user_command(buf, "NvimTreeFindFileToggle", close_tree, {
+      bang = true,
+      nargs = "?",
+      complete = "dir",
+    })
+  end)
+
   vim.api.nvim_create_user_command("NvimTreeToggle", function(opts)
     local path = current_path()
     local initial = vim.v.vim_did_enter == 0 and vim.fn.isdirectory(path) == 1

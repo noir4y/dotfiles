@@ -1,4 +1,15 @@
 local api = vim.api
+
+local function settle()
+  local settled = false
+  vim.schedule(function()
+    settled = true
+  end)
+  assert(vim.wait(1000, function()
+    return settled
+  end))
+end
+
 local function check_switch(global_cwd, native)
   local split = vim.list_contains(vim.v.argv, "-O")
   local tabs = vim.list_contains(vim.v.argv, "-p")
@@ -44,6 +55,31 @@ local function check_switch(global_cwd, native)
   end
 
   check_first()
+  local keys = vim.g.close_tree_keys
+  if keys then
+    local tree = require("nvim-tree.api").tree
+    assert(tree.is_visible())
+    if keys == "q" then
+      vim.cmd.lcd("../three")
+    end
+    local cwd = vim.fn.getcwd()
+    api.nvim_feedkeys(vim.keycode(keys), "xt", false)
+    -- Allow the directory handler for nvim-tree's replacement split to run.
+    settle()
+    check_layout()
+    assert(vim.fn.getcwd() == cwd, keys .. " changed the working directory")
+    assert(not tree.is_visible(), keys .. " reopened the tree")
+    assert(vim.fn.argidx() == 0)
+    vim.cmd.edit("demo.txt")
+    assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(cwd, "demo.txt"))
+    assert(api.nvim_get_current_line() == vim.fs.basename(cwd) .. " content")
+    vim.cmd.next()
+    check_listing("two")
+    vim.cmd.previous()
+    check_listing("one")
+    assert(vim.v.errmsg == "", vim.v.errmsg)
+    return
+  end
   local target = (split or tabs) and vim.v.argv[#vim.v.argv] or "two"
   if split and not native then
     local other = api.nvim_win_get_buf(vim.fn.win_getid(2))
@@ -116,13 +152,7 @@ local function check_switch(global_cwd, native)
     check_listing(target)
   end
   vim.cmd.edit("demo.txt")
-  local settled = false
-  vim.schedule(function()
-    settled = true
-  end)
-  assert(vim.wait(1000, function()
-    return settled
-  end))
+  settle()
   assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(global_cwd, target, "demo.txt"), "Wrong relative edit")
   assert(api.nvim_get_current_line() == target .. " content", "Wrong file contents")
   assert(vim.fn.getcwd(-1, -1) == global_cwd, "Relative edit changed the global cwd")
