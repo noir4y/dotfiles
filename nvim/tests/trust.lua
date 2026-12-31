@@ -176,7 +176,8 @@ assert(vim.uv.fs_rename(manifest .. ".link", manifest))
 local function check_failure(action, ...)
   local notify, messages = vim.notify, {}
   vim.notify = function(message, level, ...)
-    if message == "Formatting timed out" or (message:find("Prettier", 1, true) and level == vim.log.levels.ERROR) then
+    local formatter = message:find("Prettier", 1, true) or message:find("StyLua", 1, true)
+    if message == "Formatting timed out" or (formatter and level == vim.log.levels.ERROR) then
       table.insert(messages, message)
     else
       notify(message, level, ...)
@@ -331,6 +332,20 @@ vim.fn.writefile({ 'quote_style = "ForceSingle"' }, external)
 check_format('local x="line"', 'local x = "line"')
 vim.fn.writefile({ "[*.lua]", "quote_type = single" }, root .. "/src/.editorconfig")
 check_format('local function f() return "line" end', "local function f()\n     return 'line'\nend")
+
+vim.api.nvim_buf_set_name(0, root .. "/src/$STYLUA_TEST.lua")
+vim.env.STYLUA_TEST = "expanded"
+vim.fn.writefile({ "[src/$STYLUA_TEST.lua]", "indent_size = 3" }, root .. "/.editorconfig")
+check_format(lua, "local function f()\n   return 1\nend")
+vim.env.STYLUA_TEST = nil
+
+local symlink = vim.uv.fs_symlink
+vim.uv.fs_symlink = function()
+  return nil, "ENOSPC"
+end
+check_failure(check_format, lua, lua)
+vim.uv.fs_symlink = symlink
+check_format(lua, "local function f()\n   return 1\nend")
 
 assert(vim.uv.fs_symlink(external, root .. "/src/stylua.toml"))
 assert(vim.uv.fs_symlink("../tabs.toml", nested))

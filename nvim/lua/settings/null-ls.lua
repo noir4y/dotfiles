@@ -149,14 +149,18 @@ local function stylua_args(params)
   local dir = assert(vim.uv.fs_mkdtemp(vim.fn.tempname() .. "-XXXXXX"))
   params.stylua_dir = dir
   local project = assert(vim.uv.fs_realpath(dir)) .. "/project/"
-  local base = vim.fs.dirname(editor_configs[#editor_configs])
+  local base = vim.fs.dirname(editor_configs[#editor_configs]) .. "/"
+  local function staged_path(path)
+    assert(vim.startswith(path, base))
+    return project .. path:sub(#base + 1)
+  end
   local parent = assert(vim.uv.fs_realpath(vim.fs.dirname(params.bufname)))
   local file = vim.fs.joinpath(parent, vim.fs.basename(params.bufname))
-  local input = project .. vim.fs.relpath(base, file)
+  local input = staged_path(file)
   assert(vim.fn.mkdir(vim.fs.dirname(input), "p") == 1)
   assert(vim.fn.writefile({ "root = true" }, dir .. "/.editorconfig") == 0)
   for _, path in ipairs(editor_configs) do
-    assert(vim.uv.fs_symlink(path, project .. vim.fs.relpath(base, path)))
+    assert(vim.uv.fs_symlink(path, staged_path(path)))
   end
   return vim.list_extend(args, { "--stdin-filepath", input })
 end
@@ -168,8 +172,12 @@ local function stylua_generator(opts)
     if params.stylua_dir then
       vim.fn.delete(params.stylua_dir, "rf")
     end
-    assert(ok, result)
-    return result
+    if ok then
+      return result
+    end
+    if current(params) then
+      vim.notify("StyLua failed. Formatting skipped.", vim.log.levels.ERROR)
+    end
   end
   return { opts = opts, fn = run }
 end
