@@ -65,7 +65,7 @@ return {
           vim.w.directory_buf = nil
           return
         end
-        if event.event == "WinNew" then
+        if event.event == "WinNew" or event.event == "WinLeave" then
           vim.w.directory_buf = event.buf
           return
         end
@@ -110,7 +110,7 @@ return {
           if vim.fn.exists("#nvim.dir#BufEnter") == 1 then
             return
           end
-          vim.api.nvim_create_autocmd({ "BufEnter", "WinNew", "WinEnter" }, {
+          vim.api.nvim_create_autocmd({ "BufEnter", "WinNew", "WinEnter", "WinLeave" }, {
             group = vim.api.nvim_create_augroup("FileTreeDirectory", { clear = true }),
             nested = true,
             callback = enter_directory,

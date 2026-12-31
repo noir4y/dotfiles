@@ -84,6 +84,15 @@ local function check_switch(global_cwd, native)
       check_listing("one")
       vim.cmd.edit(".")
       check_listing("one")
+      if not native then
+        vim.cmd("normal -")
+        vim.cmd.lcd("../two")
+        api.nvim_set_current_win(first)
+        api.nvim_set_current_win(second)
+        vim.cmd.edit("demo.txt")
+        assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(global_cwd, "two", "demo.txt"), "Navigation reset :lcd")
+        assert(api.nvim_get_current_line() == "two content")
+      end
     end
   end
   assert(vim.v.errmsg == "", vim.v.errmsg)
