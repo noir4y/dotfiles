@@ -310,7 +310,27 @@ tools.mason = mason
 check_format(lua, spaces)
 vim.fn.writefile({ 'indent_type = "Spaces"', "indent_width = 4" }, root .. "/stylua.toml")
 check_format(lua, "local function f()\n    return 1\nend")
-vim.fn.writefile({ 'indent_type = "Tabs"' }, root .. "/src/.stylua.toml")
+local nested = root .. "/src/.stylua.toml"
+vim.fn.writefile({ 'indent_type = "Tabs"' }, nested)
+check_format(lua, "local function f()\n\treturn 1\nend")
+
+local external = parent .. "/stylua.toml"
+assert(vim.uv.fs_rename(nested, root .. "/tabs.toml"))
+vim.fn.writefile({ 'quote_style = "ForceSingle"' }, external)
+assert(vim.uv.fs_symlink(external, nested))
+check_format(lua, "local function f()\n    return 1\nend")
+vim.fn.writefile({ "invalid toml" }, external)
+check_format(lua, "local function f()\n    return 1\nend")
+
+assert(vim.uv.fs_unlink(root .. "/stylua.toml"))
+check_format(lua, spaces)
+vim.fn.writefile({ "[src/*.lua]", "indent_size = 5" }, root .. "/.editorconfig")
+check_format(lua, "local function f()\n     return 1\nend")
+assert(vim.uv.fs_unlink(nested))
+vim.fn.writefile({ 'quote_style = "ForceSingle"' }, external)
+check_format('local x="line"', 'local x = "line"')
+
+assert(vim.uv.fs_symlink("../tabs.toml", nested))
 check_format(lua, "local function f()\n\treturn 1\nend")
 vim.cmd("TrustProject " .. vim.fn.fnameescape(parent .. "/node_modules"))
 check_format(lua, spaces)
