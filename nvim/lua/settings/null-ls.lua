@@ -128,21 +128,86 @@ local function formatter_generator(opts)
   return { opts = opts, fn = run }
 end
 
+local function stylua_args(params)
+  local args = { "--indent-type", "Spaces", "--indent-width", "2" }
+  local isolated = { "--config-path", "/dev/null", "--no-editorconfig" }
+  if not tools.trusted(params.bufname) then
+    return vim.list_extend(args, isolated)
+  end
+
+  -- vim.fs.find expands environment variables in matches, even in literal directory names.
+  local parent = assert(vim.uv.fs_realpath(vim.fs.dirname(params.bufname)))
+  local file = vim.fs.joinpath(parent, vim.fs.basename(params.bufname))
+  local editor_configs = {}
+  local names = { "stylua.toml", ".stylua.toml", ".editorconfig" }
+  for dir in vim.fs.parents(file) do
+    if not tools.trusted(dir) then
+      break
+    end
+    for _, name in ipairs(names) do
+      local path = vim.fs.joinpath(dir, name)
+      local stat = vim.uv.fs_stat(path)
+      if stat and stat.type == "file" and tools.trusted(path) then
+        if name ~= ".editorconfig" then
+          return { "--config-path", path }
+        end
+        table.insert(editor_configs, path)
+      end
+    end
+  end
+  if #editor_configs == 0 then
+    return vim.list_extend(args, isolated)
+  end
+
+  -- An explicit TOML disables EditorConfig. Give StyLua only the trusted hierarchy for its own search.
+  local dir = assert(vim.uv.fs_mkdtemp(vim.fn.tempname() .. "-XXXXXX"))
+  params.stylua_dir = dir
+  local project = assert(vim.uv.fs_realpath(dir)) .. "/project/"
+  local base = vim.fs.dirname(editor_configs[#editor_configs]) .. "/"
+  local function staged_path(path)
+    assert(vim.startswith(path, base))
+    return project .. path:sub(#base + 1)
+  end
+  local input = staged_path(file)
+  assert(vim.fn.mkdir(vim.fs.dirname(input), "p") == 1)
+  assert(vim.fn.writefile({ "root = true" }, dir .. "/.editorconfig") == 0)
+  for _, path in ipairs(editor_configs) do
+    assert(vim.uv.fs_symlink(path, staged_path(path)))
+  end
+  return vim.list_extend(args, { "--stdin-filepath", input })
+end
+
+local function stylua_generator(opts)
+  local format = formatter_generator(opts).fn
+  local function run(params)
+    local ok, result = pcall(format, params)
+    if params.stylua_dir then
+      vim.fn.delete(params.stylua_dir, "rf")
+    end
+    if ok then
+      return result
+    end
+    if current(params) then
+      vim.notify("StyLua failed. Formatting skipped.", vim.log.levels.ERROR)
+    end
+  end
+  return { opts = opts, fn = run }
+end
+
 null_ls.setup({
   root_dir = utils.root_pattern("composer.json", "package.json", "Makefile", ".git"),
   sources = {
     null_ls.builtins.formatting.stylua.with({
-      factory = formatter_generator,
-      extra_args = function(params)
-        local config = tools.find(params.bufname, { "stylua.toml", ".stylua.toml" })
-        if config then
-          return { "--config-path", config }
-        end
-        local args = { "--indent-type", "Spaces", "--indent-width", "2" }
-        if not tools.trusted(params.bufname) then
-          vim.list_extend(args, { "--config-path", "/dev/null", "--no-editorconfig" })
-        end
-        return args
+      factory = stylua_generator,
+      args = require("null-ls.helpers").range_formatting_args_factory(
+        { "-" },
+        "--range-start",
+        "--range-end",
+        { row_offset = -1, col_offset = -1 }
+      ),
+      extra_args = stylua_args,
+      cwd = function(params)
+        return params.stylua_dir
       end,
     }),
     null_ls.builtins.formatting.prettier.with({

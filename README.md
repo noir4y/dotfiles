@@ -175,7 +175,9 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 
 Neovim uses Mason by default. To use a reviewed project's TypeScript, Prettier and PHPCBF executables and configuration, open its root and run `:TrustProject .`. Only one directory tree is selected per session. After switching, restart running TypeScript clients with `:lsp restart ts_ls` on Neovim 0.13, or start a new session with `NVIM_TRUSTED_PROJECT="$PWD" nvim`. Trust applies to tool selection. Tools and their imports run with your user permissions. Use `nvim --clean` to inspect unfamiliar projects.
 
-With `Alt-f`, Prettier defaults to single quotes for strings and JSX attributes. StyLua defaults to two spaces. In a trusted project, Prettier honors `singleQuote` and `jsxSingleQuote` independently. If the project has a `stylua.toml` or `.stylua.toml`, StyLua uses that file and its own defaults for omitted options. Without a StyLua file, EditorConfig can still set the indentation.
+With `Alt-f`, Prettier defaults to single quotes for strings and JSX attributes. In a trusted project, Prettier honors `singleQuote` and `jsxSingleQuote` independently.
+
+StyLua defaults to two spaces. In a trusted project, `Alt-f` uses the nearest `stylua.toml` or `.stylua.toml` and leaves omitted options to StyLua. The search skips symlinks that point outside the project and stops at the trusted root. If no TOML file qualifies, the project's EditorConfig settings can override the two-space default.
 
 Translation sends text to Google. Use `<leader>th`, `<leader>tc` or `:CommentTranslateHover` at the cursor. Moving to code or switching buffers dismisses a manual popup.
 
