@@ -118,7 +118,22 @@ Options:
 3. Launch `nvim` to trigger automatic plugin installation.
 4. Open a source file and let Mason and Tree-sitter finish installing tools and parsers. Run `:MasonInstall php-debug-adapter` for PHP debugging. Restart Neovim after the initial installation.
 5. Start `herdr` and confirm keybindings.
-6. Launch `lazygit` and check `delta` integration output.
+6. Follow the steps below to enable delta in LazyGit.
+
+### Enable delta in LazyGit
+
+After either installation method, run these commands from the repository root. LazyGit can migrate its configuration on startup, so give it a copy of `lazygit.yml`.
+
+```zsh
+if lazygit_dir="$(lazygit --print-config-dir)" &&
+  [[ ! -e "$lazygit_dir/config.yml" && ! -L "$lazygit_dir/config.yml" ]]; then
+  mkdir -p "$lazygit_dir" && cp -n lazygit.yml "$lazygit_dir/config.yml"
+fi
+```
+
+This leaves an existing `config.yml` untouched. If you already have one, merge the delta command from `lazygit.yml` into your diff settings. The optional `C` shortcut requires a separate `~/.local/bin/lazygit-commit` helper.
+
+Launch `lazygit` in a repository with a modified file. Select the file and check that the diff shows line numbers and side-by-side changes.
 
 ## Key Workflows
 
@@ -148,6 +163,7 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 - `nvim subdir` shows the directory immediately. From that view, `:edit demo.lua` opens `subdir/demo.lua`. The global working directory stays where you started Neovim.
 - On Neovim 0.12, `:next` and `:edit ../other` set the window's working directory when they open a directory. A single window uses nvim-tree. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.
 - On 0.12, `nvim -O one two` and `nvim -p one two` use Neovim's bundled netrw for independent directory listings. Each window keeps its own working directory. You can still open nvim-tree with `<leader>n`.
+- On 0.12, closing the only tree with `<leader>n`, `q` or `:NvimTreeClose` keeps the working directory, including an explicit `:lcd`. Use `:next` to move to the next directory argument.
 - Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in read-only listing, it handles directories at startup and on `:edit` even after the tree opens.
 - On 0.12, reopening the tree follows the current file and keeps a selected subtree for files inside it. For a new file, it honors `:cd` and `:lcd`. Use `:NvimTreeToggle .` to show the working directory even when the current file is elsewhere.
 - Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help.

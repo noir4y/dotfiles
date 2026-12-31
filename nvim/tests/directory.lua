@@ -1,4 +1,15 @@
 local api = vim.api
+
+local function settle()
+  local settled = false
+  vim.schedule(function()
+    settled = true
+  end)
+  assert(vim.wait(1000, function()
+    return settled
+  end))
+end
+
 local function check_switch(global_cwd, native)
   local split = vim.list_contains(vim.v.argv, "-O")
   local tabs = vim.list_contains(vim.v.argv, "-p")
@@ -44,6 +55,108 @@ local function check_switch(global_cwd, native)
   end
 
   check_first()
+  local keys = vim.g.close_tree_keys
+  if keys then
+    local tree = require("nvim-tree.api").tree
+    if keys == "q" then
+      vim.cmd.lcd("../three")
+    end
+    local cwd = vim.fn.getcwd()
+    local function close_tree()
+      assert(tree.is_visible())
+      api.nvim_feedkeys(vim.keycode(keys), "xt", false)
+      -- Allow the directory handler for nvim-tree's replacement split to run.
+      settle()
+      check_layout()
+      assert(vim.fn.getcwd() == cwd, keys .. " changed the working directory")
+      assert(not tree.is_visible(), keys .. " reopened the tree")
+      assert(vim.fn.argidx() == 0)
+    end
+    close_tree()
+    if keys == ":NvimTreeToggle<CR>" then
+      local function check_tree(dir)
+        settle()
+        local buf = api.nvim_win_get_buf(tree.winid())
+        local entries = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+        assert(entries:find("only-" .. dir .. ".txt", 1, true), "Stale directory listing for " .. dir)
+      end
+      vim.cmd("edit ../three | vnew")
+      check_tree("three")
+      vim.cmd.close()
+      check_listing("three")
+      vim.cmd.NvimTreeClose()
+      -- The target is below the last line of the previous listing.
+      vim.cmd("edit ../two/z-last.txt | NvimTreeFindFile")
+      check_tree("two")
+      api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+      assert(api.nvim_get_current_line() == "last file", "NvimTreeFindFile lost its selection")
+      assert(vim.v.errmsg == "", vim.v.errmsg)
+      return
+    elseif keys == ":NvimTreeFindFileToggle!<CR>" then
+      api.nvim_feedkeys(vim.keycode("idraft<Esc>u"), "xt", false)
+      assert(not vim.bo.modified and api.nvim_get_current_line() == "")
+      vim.cmd.next()
+      settle()
+      check_listing("two")
+      api.nvim_feedkeys(vim.keycode("q<C-r>"), "xt", false)
+      assert(api.nvim_get_current_line() == "draft", "Lost the redo history")
+      assert(vim.v.errmsg == "", vim.v.errmsg)
+      return
+    elseif keys == ":NvimTreeClose<CR>" then
+      vim.cmd.badd("../two/demo.txt")
+      vim.cmd("next | NvimTreeClose")
+      settle()
+      check_layout()
+      assert(api.nvim_get_current_line() == "two content", "Chained close missed the file")
+      assert(vim.v.errmsg == "", vim.v.errmsg)
+      return
+    elseif keys == "q" then
+      vim.cmd.next()
+      check_listing("two")
+      vim.cmd.edit("demo.txt")
+      assert(vim.wait(1000, function()
+        return #api.nvim_list_wins() == 2
+      end))
+      vim.cmd.NvimTreeClose()
+      vim.cmd.edit(".")
+      assert(tree.is_visible())
+      api.nvim_feedkeys("q", "xt", false)
+      settle()
+      check_layout()
+      assert(api.nvim_get_current_line() == "two content", "An empty buffer took precedence over the file")
+      vim.cmd.previous()
+      check_listing("one")
+      assert(vim.v.errmsg == "", vim.v.errmsg)
+      return
+    end
+    if keys == "<Space>n" then
+      local draft = api.nvim_get_current_buf()
+      api.nvim_set_current_line("unsaved draft")
+      for _ = 1, 2 do
+        vim.cmd.edit(".")
+        close_tree()
+        assert(api.nvim_get_current_line() == "", "Expected an empty buffer")
+      end
+      assert(api.nvim_buf_get_lines(draft, 0, 1, false)[1] == "unsaved draft", "Lost the draft")
+    end
+    vim.cmd.edit("demo.txt")
+    assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(cwd, "demo.txt"))
+    assert(api.nvim_get_current_line() == vim.fs.basename(cwd) .. " content")
+    local other = vim.fn.bufnr(vim.fs.joinpath(global_cwd, "two"))
+    for _, jump in ipairs(vim.fn.getjumplist()[1]) do
+      assert(jump.bufnr ~= other, "Closing the tree added an unvisited directory to the jump list")
+    end
+    assert(vim.fn.bufnr("#") ~= other, "Closing the tree made an unvisited directory the alternate buffer")
+    for _, buf in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
+      assert(buf.name ~= "" or buf.changed == 1, "Closing the tree left an empty buffer in the list")
+    end
+    vim.cmd.next()
+    check_listing("two")
+    vim.cmd.previous()
+    check_listing("one")
+    assert(vim.v.errmsg == "", vim.v.errmsg)
+    return
+  end
   local target = (split or tabs) and vim.v.argv[#vim.v.argv] or "two"
   if split and not native then
     local other = api.nvim_win_get_buf(vim.fn.win_getid(2))
@@ -116,13 +229,7 @@ local function check_switch(global_cwd, native)
     check_listing(target)
   end
   vim.cmd.edit("demo.txt")
-  local settled = false
-  vim.schedule(function()
-    settled = true
-  end)
-  assert(vim.wait(1000, function()
-    return settled
-  end))
+  settle()
   assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(global_cwd, target, "demo.txt"), "Wrong relative edit")
   assert(api.nvim_get_current_line() == target .. " content", "Wrong file contents")
   assert(vim.fn.getcwd(-1, -1) == global_cwd, "Relative edit changed the global cwd")
@@ -315,6 +422,10 @@ local function run()
     assert(tree.get_nodes().absolute_path == directory, "Wrong in-place root")
     local lines = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
     assert(lines:find("verify.lua", 1, true), "Stale in-place listing")
+    vim.cmd("tab split")
+    vim.cmd.NvimTreeToggle("../lua")
+    assert(tree.is_visible(), "Toggle failed after :tab split")
+    assert(tree.get_nodes().absolute_path == vim.fs.joinpath(parent, "lua"), "Toggle ignored the requested root")
   end
   assert(vim.v.errmsg == "", vim.v.errmsg)
 end

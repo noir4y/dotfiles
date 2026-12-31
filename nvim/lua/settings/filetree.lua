@@ -64,6 +64,73 @@ if not sync_cwd then
     return vim.bo.filetype == "netrw" and vim.b.netrw_curdir or vim.api.nvim_buf_get_name(0)
   end
 
+  local hidden = {}
+  local function discard_empty()
+    for buf, tick in pairs(hidden) do
+      hidden[buf] = nil
+      local info = vim.fn.getbufinfo(buf)[1]
+      -- Undo can leave an empty, unmodified buffer with redo history.
+      if info and info.hidden == 1 and info.name == "" and info.changed == 0 and info.changedtick == tick then
+        if info.linecount == 1 and vim.fn.getbufline(buf, 1)[1] == "" then
+          vim.api.nvim_buf_delete(buf, {})
+        end
+      end
+    end
+  end
+
+  local function open_fallback()
+    local mods = { keepalt = true, keepjumps = true }
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.bo[buf].buflisted and vim.bo[buf].buftype == "" then
+        local path = vim.api.nvim_buf_get_name(buf)
+        if path ~= "" and vim.fn.isdirectory(path) == 0 then
+          vim.cmd.buffer({ args = { tostring(buf) }, mods = mods })
+          return
+        end
+      end
+    end
+
+    vim.cmd.enew({ mods = mods })
+    local tick = vim.b.changedtick
+    vim.api.nvim_create_autocmd("BufHidden", {
+      buffer = 0,
+      once = true,
+      callback = function(event)
+        hidden[event.buf] = tick
+        vim.schedule(discard_empty)
+      end,
+    })
+  end
+
+  local function keep_cwd(command)
+    return function(opts)
+      local last = #vim.api.nvim_list_wins() == 1
+      -- :next | NvimTreeClose can run before scheduled cleanup.
+      if last then
+        discard_empty()
+      end
+      command(opts)
+      -- The last tree opens a listed buffer in a split. Leave a directory argument
+      -- for :next before the split's scheduled handler changes cwd and reopens it.
+      if not last or vim.fn.isdirectory(vim.api.nvim_buf_get_name(0)) == 0 then
+        return
+      end
+      open_fallback()
+    end
+  end
+
+  local closes_tree = { NvimTreeClose = true, NvimTreeToggle = true, NvimTreeFindFileToggle = true }
+  api.events.subscribe(api.events.Event.TreeAttachedPost, function(buf)
+    local opts = { buf = buf, silent = true, nowait = true, desc = "nvim-tree: Close" }
+    vim.keymap.set("n", "q", "<Cmd>NvimTreeClose<CR>", opts)
+    -- A copied tree buffer after :tab split still needs the original toggle to open a tree.
+    for _, cmd in ipairs(api.commands.get()) do
+      if closes_tree[cmd.name] then
+        vim.api.nvim_buf_create_user_command(buf, cmd.name, keep_cwd(cmd.command), cmd.opts)
+      end
+    end
+  end)
+
   vim.api.nvim_create_user_command("NvimTreeToggle", function(opts)
     local path = current_path()
     local initial = vim.v.vim_did_enter == 0 and vim.fn.isdirectory(path) == 1
@@ -107,7 +174,13 @@ if not sync_cwd then
     pending, source = source, nil
   end)
   api.events.subscribe(api.events.Event.TreeRendered, function()
-    rendered = explorer()
+    local current = explorer()
+    if rendered and rendered ~= current then
+      -- core.init destroyed the old explorer, but its queued BufUnload draw can
+      -- overwrite the new listing and move the cursor. Retire only that renderer.
+      rendered.renderer.draw = function() end
+    end
+    rendered = current
     if pending then
       local file = pending
       pending = nil
