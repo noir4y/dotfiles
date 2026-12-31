@@ -345,6 +345,10 @@ local function run()
     assert(tree.get_nodes().absolute_path == directory, "Wrong in-place root")
     local lines = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
     assert(lines:find("verify.lua", 1, true), "Stale in-place listing")
+    vim.cmd("tab split")
+    vim.cmd.NvimTreeToggle("../lua")
+    assert(tree.is_visible(), "Toggle failed after :tab split")
+    assert(tree.get_nodes().absolute_path == vim.fs.joinpath(parent, "lua"), "Toggle ignored the requested root")
   end
   assert(vim.v.errmsg == "", vim.v.errmsg)
 end

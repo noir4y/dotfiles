@@ -64,25 +64,28 @@ if not sync_cwd then
     return vim.bo.filetype == "netrw" and vim.b.netrw_curdir or vim.api.nvim_buf_get_name(0)
   end
 
-  local function close_tree()
-    local last = #vim.api.nvim_list_wins() == 1
-    api.tree.close()
-    -- The last tree opens a listed buffer in a split. Leave a directory argument
-    -- for :next before the split's scheduled handler changes cwd and reopens it.
-    if last and vim.fn.isdirectory(vim.api.nvim_buf_get_name(0)) == 1 then
-      vim.cmd.enew()
+  local function keep_cwd(command)
+    return function(opts)
+      local last = #vim.api.nvim_list_wins() == 1
+      command(opts)
+      -- The last tree opens a listed buffer in a split. Leave a directory argument
+      -- for :next before the split's scheduled handler changes cwd and reopens it.
+      if last and vim.fn.isdirectory(vim.api.nvim_buf_get_name(0)) == 1 then
+        vim.cmd.enew()
+      end
     end
   end
 
+  local closes_tree = { NvimTreeClose = true, NvimTreeToggle = true, NvimTreeFindFileToggle = true }
   api.events.subscribe(api.events.Event.TreeAttachedPost, function(buf)
-    vim.keymap.set("n", "q", close_tree, { buf = buf, silent = true, nowait = true, desc = "nvim-tree: Close" })
-    vim.api.nvim_buf_create_user_command(buf, "NvimTreeClose", close_tree, { bar = true })
-    vim.api.nvim_buf_create_user_command(buf, "NvimTreeToggle", close_tree, { nargs = "?", complete = "dir" })
-    vim.api.nvim_buf_create_user_command(buf, "NvimTreeFindFileToggle", close_tree, {
-      bang = true,
-      nargs = "?",
-      complete = "dir",
-    })
+    local opts = { buf = buf, silent = true, nowait = true, desc = "nvim-tree: Close" }
+    vim.keymap.set("n", "q", "<Cmd>NvimTreeClose<CR>", opts)
+    -- A copied tree buffer after :tab split still needs the original toggle to open a tree.
+    for _, cmd in ipairs(api.commands.get()) do
+      if closes_tree[cmd.name] then
+        vim.api.nvim_buf_create_user_command(buf, cmd.name, keep_cwd(cmd.command), cmd.opts)
+      end
+    end
   end)
 
   vim.api.nvim_create_user_command("NvimTreeToggle", function(opts)
