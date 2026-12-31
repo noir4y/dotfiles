@@ -168,13 +168,14 @@ end
 check("smoke", true)
 check("directory", true, "nvim/tests")
 
-for _, dir in ipairs({ "one", "two" }) do
+for _, dir in ipairs({ "one", "two", "three" }) do
   assert(fn.mkdir(join(tmp, dir)) == 1)
   fn.writefile({ dir .. " content" }, join(tmp, dir, "demo.txt"))
   fn.writefile({}, join(tmp, dir, "only-" .. dir .. ".txt"))
 end
 fn.writefile({ "old content" }, join(tmp, "old.txt"))
 check("directory", true, "one", "two")
+check("directory", true, "one", "two", "three")
 check("directory", true, "one")
 check("directory", true, "-O", "one", "two")
 check("directory", true, "-p", "one", "two")

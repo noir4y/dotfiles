@@ -58,13 +58,50 @@ return {
     "nvim-tree/nvim-tree.lua",
     cmd = "NvimTreeToggle",
     init = function()
+      local function enter_directory(event)
+        local path = vim.api.nvim_buf_get_name(event.buf)
+        local buf = vim.bo[event.buf]
+        if buf.buftype ~= "" or buf.filetype == "netrw" or vim.fn.isdirectory(path) == 0 then
+          return
+        end
+        local multiple = #vim.api.nvim_list_wins() > 1
+        if multiple and not require("autocmds").is_focused_window() then
+          return
+        end
+
+        vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
+        if multiple then
+          -- nvim-tree shares one root across tabs and supports one tree window per tab.
+          vim.g.netrw_dirhistmax = 0
+          -- The narrow listing tries to unmap missing buffer-local w and b (E31).
+          vim.g.netrw_liststyle = 2
+          vim.cmd("packadd! netrw")
+          vim.fn["netrw#LocalBrowseCheck"](path)
+        else
+          buf.buflisted = false
+          local tree = require("nvim-tree.api").tree
+          if tree.is_visible() then
+            -- Closing the last window makes nvim-tree open a listed buffer, possibly another directory.
+            vim.cmd.split()
+            tree.close()
+          end
+          tree.open({ path = path, current_window = true })
+        end
+      end
+
       vim.api.nvim_create_autocmd("VimEnter", {
         once = true,
         nested = true,
         callback = function(event)
-          if vim.fn.exists("#nvim.dir#BufEnter") == 0 and vim.fn.isdirectory(event.file) == 1 then
-            vim.cmd.NvimTreeToggle()
+          if vim.fn.exists("#nvim.dir#BufEnter") == 1 then
+            return
           end
+          vim.api.nvim_create_autocmd("BufEnter", {
+            group = vim.api.nvim_create_augroup("FileTreeDirectory", { clear = true }),
+            nested = true,
+            callback = enter_directory,
+          })
+          enter_directory(event)
         end,
       })
     end,

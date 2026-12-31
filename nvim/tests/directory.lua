@@ -33,8 +33,14 @@ local function check_switch(global_cwd, native)
     vim.cmd.wincmd("w")
   elseif tabs then
     vim.cmd("normal! gt")
-  elseif vim.fn.argc() == 2 then
+  elseif vim.fn.argc() > 1 then
     vim.cmd.next()
+    if vim.fn.argc() == 3 then
+      check_listing("two")
+      vim.cmd.next()
+      check_listing("three")
+      vim.cmd.previous()
+    end
   else
     vim.cmd.edit("../two")
   end
@@ -52,9 +58,22 @@ local function check_switch(global_cwd, native)
   assert(api.nvim_get_current_line() == target .. " content", "Wrong file contents")
   assert(vim.fn.getcwd(-1, -1) == global_cwd, "Relative edit changed the global cwd")
   if split or tabs then
-    assert(api.nvim_get_current_win() ~= first, "Lost the second window")
+    local second = api.nvim_get_current_win()
+    assert(second ~= first, "Lost the second window")
     api.nvim_set_current_win(first)
     check_first()
+    if not native and file_first then
+      vim.cmd.vsplit()
+      vim.fn.win_execute(first, "edit two")
+      assert(vim.fn.getcwd() == global_cwd, "Background directory changed the foreground cwd")
+      api.nvim_set_current_win(first)
+      assert(vim.fn.getcwd() == vim.fs.joinpath(global_cwd, "two"), "Missing directory cwd on focus")
+    elseif not native then
+      vim.cmd.lcd("../two")
+      api.nvim_set_current_win(second)
+      api.nvim_set_current_win(first)
+      assert(vim.fn.getcwd() == vim.fs.joinpath(global_cwd, "two"), "Returning to the listing reset :lcd")
+    end
   end
   assert(vim.v.errmsg == "", vim.v.errmsg)
 end
