@@ -59,7 +59,7 @@ return {
     cmd = "NvimTreeToggle",
     init = function()
       local new_split
-      local function enter_directory(event)
+      local function enter_directory(event, split_cwd)
         local win = vim.api.nvim_get_current_win()
         if event.event == "WinLeave" then
           new_split = nil
@@ -99,10 +99,11 @@ return {
         local multiple = #vim.api.nvim_list_wins() > 1
         if new_split == win and event.event == "BufEnter" then
           new_split = nil
+          local cwd = vim.fn.getcwd()
           -- win_execute() can restore the original window without another WinEnter.
           vim.schedule(function()
             if win == vim.api.nvim_get_current_win() and event.buf == vim.api.nvim_get_current_buf() then
-              enter_directory(event)
+              enter_directory(event, cwd)
             end
           end)
           return
@@ -115,7 +116,9 @@ return {
         if vim.w.directory_buf == event.buf and (event.event == "WinEnter" or rendered) then
           return
         end
-        vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
+        if not split_cwd or split_cwd == vim.fn.getcwd() then
+          vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
+        end
         vim.w.directory_buf = event.buf
         if rendered then
           return

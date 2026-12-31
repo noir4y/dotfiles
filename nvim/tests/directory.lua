@@ -50,6 +50,12 @@ local function check_switch(global_cwd, native)
       vim.cmd.edit("old.txt")
       assert(api.nvim_get_current_line() == "old content", "Temporary split changed the relative path")
     end
+    vim.cmd("split one | lcd " .. vim.fn.fnameescape(vim.fs.joinpath(global_cwd, "two")))
+    assert(vim.wait(1000, function()
+      return vim.bo.filetype == "netrw"
+    end))
+    vim.cmd.edit("demo.txt")
+    assert(api.nvim_get_current_line() == "two content", "Delayed split reset an explicit :lcd")
     return
   end
   if not native and tabs then
