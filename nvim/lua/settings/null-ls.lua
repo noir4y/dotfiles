@@ -129,20 +129,34 @@ local function formatter_generator(opts)
 end
 
 local function stylua_args(params)
+  local args = { "--indent-type", "Spaces", "--indent-width", "2" }
+  local isolated = { "--config-path", "/dev/null", "--no-editorconfig" }
+  if not tools.trusted(params.bufname) then
+    return vim.list_extend(args, isolated)
+  end
+
+  -- vim.fs.find expands environment variables in matches, even in literal directory names.
+  local parent = assert(vim.uv.fs_realpath(vim.fs.dirname(params.bufname)))
+  local file = vim.fs.joinpath(parent, vim.fs.basename(params.bufname))
   local editor_configs = {}
   local names = { "stylua.toml", ".stylua.toml", ".editorconfig" }
-  local config = tools.find(params.bufname, names, function(path)
-    if vim.fs.basename(path) ~= ".editorconfig" then
-      return true
+  for dir in vim.fs.parents(file) do
+    if not tools.trusted(dir) then
+      break
     end
-    table.insert(editor_configs, path)
-  end)
-  if config then
-    return { "--config-path", config }
+    for _, name in ipairs(names) do
+      local path = vim.fs.joinpath(dir, name)
+      local stat = vim.uv.fs_stat(path)
+      if stat and stat.type == "file" and tools.trusted(path) then
+        if name ~= ".editorconfig" then
+          return { "--config-path", path }
+        end
+        table.insert(editor_configs, path)
+      end
+    end
   end
-  local args = { "--indent-type", "Spaces", "--indent-width", "2" }
   if #editor_configs == 0 then
-    return vim.list_extend(args, { "--config-path", "/dev/null", "--no-editorconfig" })
+    return vim.list_extend(args, isolated)
   end
 
   -- An explicit TOML disables EditorConfig. Give StyLua only the trusted hierarchy for its own search.
@@ -154,8 +168,6 @@ local function stylua_args(params)
     assert(vim.startswith(path, base))
     return project .. path:sub(#base + 1)
   end
-  local parent = assert(vim.uv.fs_realpath(vim.fs.dirname(params.bufname)))
-  local file = vim.fs.joinpath(parent, vim.fs.basename(params.bufname))
   local input = staged_path(file)
   assert(vim.fn.mkdir(vim.fs.dirname(input), "p") == 1)
   assert(vim.fn.writefile({ "root = true" }, dir .. "/.editorconfig") == 0)

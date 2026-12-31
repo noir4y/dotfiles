@@ -333,9 +333,11 @@ check_format('local x="line"', 'local x = "line"')
 vim.fn.writefile({ "[*.lua]", "quote_type = single" }, root .. "/src/.editorconfig")
 check_format('local function f() return "line" end', "local function f()\n     return 'line'\nend")
 
-vim.api.nvim_buf_set_name(0, root .. "/src/$STYLUA_TEST.lua")
+local literal = root .. "/src/$STYLUA_TEST"
+assert(vim.fn.mkdir(literal) == 1)
+vim.api.nvim_buf_set_name(0, literal .. "/$STYLUA_TEST.lua")
 vim.env.STYLUA_TEST = "expanded"
-vim.fn.writefile({ "[src/$STYLUA_TEST.lua]", "indent_size = 3" }, root .. "/.editorconfig")
+vim.fn.writefile({ "[$STYLUA_TEST.lua]", "indent_size = 3" }, literal .. "/.editorconfig")
 check_format(lua, "local function f()\n   return 1\nend")
 vim.env.STYLUA_TEST = nil
 
