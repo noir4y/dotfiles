@@ -1,9 +1,73 @@
 local api = vim.api
+local function check_switch(global_cwd, native)
+  local split = vim.list_contains(vim.v.argv, "-O")
+  local tabs = vim.list_contains(vim.v.argv, "-p")
+  local file_first = vim.list_contains(vim.v.argv, "old.txt")
+  local first = api.nvim_get_current_win()
+  local function check_layout()
+    assert(vim.fn.winnr("$") == (split and 2 or 1), "Wrong number of windows")
+    assert(vim.fn.tabpagenr("$") == (tabs and 2 or 1), "Wrong number of tabs")
+    assert(vim.fn.getcwd(-1, -1) == global_cwd, "Directory switch changed the global cwd")
+  end
+  local function check_listing(dir)
+    check_layout()
+    local listing = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
+    assert(listing:find("only-" .. dir .. ".txt", 1, true), "Missing listing for " .. dir)
+    assert(vim.fn.getcwd() == vim.fs.joinpath(global_cwd, dir), "Wrong window cwd for " .. dir)
+    if native then
+      assert(vim.bo.filetype == "directory" and vim.bo.readonly and not package.loaded["nvim-tree"])
+    end
+  end
+  local function check_first()
+    if file_first then
+      check_layout()
+      assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(global_cwd, "old.txt"))
+      assert(api.nvim_get_current_line() == "old content" and vim.fn.getcwd() == global_cwd)
+    else
+      check_listing("one")
+    end
+  end
+
+  check_first()
+  if split then
+    vim.cmd.wincmd("w")
+  elseif tabs then
+    vim.cmd("normal! gt")
+  elseif vim.fn.argc() == 2 then
+    vim.cmd.next()
+  else
+    vim.cmd.edit("../two")
+  end
+  local target = file_first and "one" or "two"
+  check_listing(target)
+  vim.cmd.edit("demo.txt")
+  local settled = false
+  vim.schedule(function()
+    settled = true
+  end)
+  assert(vim.wait(1000, function()
+    return settled
+  end))
+  assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(global_cwd, target, "demo.txt"), "Wrong relative edit")
+  assert(api.nvim_get_current_line() == target .. " content", "Wrong file contents")
+  assert(vim.fn.getcwd(-1, -1) == global_cwd, "Relative edit changed the global cwd")
+  if split or tabs then
+    assert(api.nvim_get_current_win() ~= first, "Lost the second window")
+    api.nvim_set_current_win(first)
+    check_first()
+  end
+  assert(vim.v.errmsg == "", vim.v.errmsg)
+end
+
 local function run()
-  assert(vim.fn.argc() == 1 and #api.nvim_list_uis() == 0)
+  assert(#api.nvim_list_uis() == 0)
   local global_cwd = assert(vim.uv.fs_realpath(vim.env.XDG_CONFIG_HOME))
-  local directory = vim.fs.joinpath(global_cwd, "nvim", "tests")
   local native = vim.fn.exists("#nvim.dir#BufEnter") == 1
+  if vim.list_contains(vim.v.argv, "one") then
+    return check_switch(global_cwd, native)
+  end
+  assert(vim.fn.argc() == 1)
+  local directory = vim.fs.joinpath(global_cwd, "nvim", "tests")
   local listing = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
   assert(listing:find("verify.lua", 1, true), "Missing verify.lua before the first toggle")
   assert(vim.fn.getcwd() == directory, "Wrong startup window cwd")
