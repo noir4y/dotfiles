@@ -73,7 +73,13 @@ local function check_switch(global_cwd, native)
       assert(vim.fn.argidx() == 0)
     end
     close_tree()
-    if keys == ":NvimTreeFindFileToggle!<CR>" then
+    if keys == ":NvimTreeToggle<CR>" then
+      vim.cmd.edit("../three")
+      settle()
+      check_listing("three")
+      assert(vim.v.errmsg == "", vim.v.errmsg)
+      return
+    elseif keys == ":NvimTreeFindFileToggle!<CR>" then
       api.nvim_feedkeys(vim.keycode("idraft<Esc>u"), "xt", false)
       assert(not vim.bo.modified and api.nvim_get_current_line() == "")
       vim.cmd.next()
@@ -123,6 +129,11 @@ local function check_switch(global_cwd, native)
     vim.cmd.edit("demo.txt")
     assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(cwd, "demo.txt"))
     assert(api.nvim_get_current_line() == vim.fs.basename(cwd) .. " content")
+    local other = vim.fn.bufnr(vim.fs.joinpath(global_cwd, "two"))
+    for _, jump in ipairs(vim.fn.getjumplist()[1]) do
+      assert(jump.bufnr ~= other, "Closing the tree added an unvisited directory to the jump list")
+    end
+    assert(vim.fn.bufnr("#") ~= other, "Closing the tree made an unvisited directory the alternate buffer")
     for _, buf in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
       assert(buf.name ~= "" or buf.changed == 1, "Closing the tree left an empty buffer in the list")
     end

@@ -79,17 +79,18 @@ if not sync_cwd then
   end
 
   local function open_fallback()
+    local mods = { keepalt = true, keepjumps = true }
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
       if vim.bo[buf].buflisted and vim.bo[buf].buftype == "" then
         local path = vim.api.nvim_buf_get_name(buf)
         if path ~= "" and vim.fn.isdirectory(path) == 0 then
-          vim.api.nvim_set_current_buf(buf)
+          vim.cmd.buffer({ args = { tostring(buf) }, mods = mods })
           return
         end
       end
     end
 
-    vim.cmd.enew()
+    vim.cmd.enew({ mods = mods })
     local tick = vim.b.changedtick
     vim.api.nvim_create_autocmd("BufHidden", {
       buffer = 0,
@@ -154,6 +155,16 @@ if not sync_cwd then
       end
     elseif cwd and vim.fn.isdirectory(path) == 1 then
       api.tree.change_root(path)
+      -- Reusing an unnamed buffer queues a BufUnload draw from the previous explorer.
+      local current = explorer()
+      if current and current.absolute_path ~= root then
+        local buf, tick = vim.api.nvim_get_current_buf(), vim.b.changedtick
+        vim.schedule(function()
+          if current == explorer() and vim.api.nvim_get_current_buf() == buf and vim.b.changedtick ~= tick then
+            current.renderer:draw()
+          end
+        end)
+      end
     elseif cwd then
       if outside or (vim.fs.relpath(root, cwd) and vim.fs.relpath(cwd, path)) then
         api.tree.change_root(cwd)

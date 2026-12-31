@@ -183,8 +183,14 @@ check("directory", true, "-p", "one", "two")
 check("directory", true, "-O", "old.txt", "one")
 if fn.has("nvim-0.13") == 0 then
   check("directory", true, "+NvimTreeToggle", "nvim/tests")
-  local close_keys =
-    { "<Space>n", "q", ":NvimTreeClose<CR>", ":NvimTreeFindFileToggle<CR>", ":NvimTreeFindFileToggle!<CR>" }
+  local close_keys = {
+    "<Space>n",
+    "q",
+    ":NvimTreeClose<CR>",
+    ":NvimTreeToggle<CR>",
+    ":NvimTreeFindFileToggle<CR>",
+    ":NvimTreeFindFileToggle!<CR>",
+  }
   for _, keys in ipairs(close_keys) do
     check("directory", true, "+let g:close_tree_keys = '" .. keys .. "'", "one", "two")
   end
