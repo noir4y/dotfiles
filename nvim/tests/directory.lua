@@ -73,6 +73,25 @@ local function check_switch(global_cwd, native)
       assert(vim.fn.argidx() == 0)
     end
     close_tree()
+    if keys == "q" then
+      vim.cmd.next()
+      check_listing("two")
+      vim.cmd.edit("demo.txt")
+      assert(vim.wait(1000, function()
+        return #api.nvim_list_wins() == 2
+      end))
+      vim.cmd.NvimTreeClose()
+      vim.cmd.edit(".")
+      assert(tree.is_visible())
+      api.nvim_feedkeys("q", "xt", false)
+      settle()
+      check_layout()
+      assert(api.nvim_get_current_line() == "two content", "An empty buffer took precedence over the file")
+      vim.cmd.previous()
+      check_listing("one")
+      assert(vim.v.errmsg == "", vim.v.errmsg)
+      return
+    end
     if keys == "<Space>n" then
       local draft = api.nvim_get_current_buf()
       api.nvim_set_current_line("unsaved draft")
