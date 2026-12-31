@@ -69,15 +69,18 @@ return {
           if nr > 0 and vim.fn.haslocaldir(nr, tab) == 1 and vim.fn.haslocaldir() == 0 then
             -- Otherwise win_execute() restores the foreground window's local cwd as the global cwd.
             vim.cmd("noautocmd lcd .")
-            vim.w.restore_global_cwd = true
+            vim.w.temporary_cwd = vim.fn.getcwd()
           end
-        elseif event.event == "WinEnter" and new_split ~= win and vim.w.restore_global_cwd then
-          vim.w.restore_global_cwd = nil
-          vim.cmd.cd({
-            args = { vim.fn.getcwd(-1, -1) },
-            magic = { file = false, bar = false },
-            mods = { noautocmd = true },
-          })
+        elseif event.event == "WinEnter" and new_split ~= win and vim.w.temporary_cwd then
+          local temporary = vim.w.temporary_cwd
+          vim.w.temporary_cwd = nil
+          if vim.fn.getcwd() == temporary then
+            vim.cmd.cd({
+              args = { vim.fn.getcwd(-1, -1) },
+              magic = { file = false, bar = false },
+              mods = { noautocmd = true },
+            })
+          end
         end
 
         local path = vim.api.nvim_buf_get_name(event.buf)
