@@ -160,7 +160,9 @@ if not sync_cwd then
       if current and current.absolute_path ~= root then
         local buf, tick = vim.api.nvim_get_current_buf(), vim.b.changedtick
         vim.schedule(function()
-          if current == explorer() and vim.api.nvim_get_current_buf() == buf and vim.b.changedtick ~= tick then
+          local win = api.tree.winid()
+          local same_tree = win and vim.api.nvim_win_get_buf(win) == buf and current == explorer()
+          if same_tree and vim.b[buf].changedtick ~= tick then
             current.renderer:draw()
           end
         end)
