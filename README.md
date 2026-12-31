@@ -125,7 +125,8 @@ Options:
 After either installation method, run these commands from the repository root. LazyGit can migrate its configuration on startup, so give it a copy of `lazygit.yml`.
 
 ```zsh
-if lazygit_dir="$(lazygit --print-config-dir)" && [[ ! -e "$lazygit_dir/config.yml" ]]; then
+if lazygit_dir="$(lazygit --print-config-dir)" &&
+  [[ ! -e "$lazygit_dir/config.yml" && ! -L "$lazygit_dir/config.yml" ]]; then
   mkdir -p "$lazygit_dir" && cp -n lazygit.yml "$lazygit_dir/config.yml"
 fi
 ```
