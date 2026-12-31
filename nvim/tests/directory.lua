@@ -68,11 +68,18 @@ local function check_switch(global_cwd, native)
       assert(vim.fn.getcwd() == global_cwd, "Background directory changed the foreground cwd")
       api.nvim_set_current_win(first)
       assert(vim.fn.getcwd() == vim.fs.joinpath(global_cwd, "two"), "Missing directory cwd on focus")
-    elseif not native then
-      vim.cmd.lcd("../two")
+    elseif not file_first then
+      if not native then
+        vim.cmd.lcd("../two")
+        api.nvim_set_current_win(second)
+        api.nvim_set_current_win(first)
+        assert(vim.fn.getcwd() == vim.fs.joinpath(global_cwd, "two"), "Returning to the listing reset :lcd")
+      end
       api.nvim_set_current_win(second)
-      api.nvim_set_current_win(first)
-      assert(vim.fn.getcwd() == vim.fs.joinpath(global_cwd, "two"), "Returning to the listing reset :lcd")
+      vim.cmd.previous()
+      check_listing("one")
+      vim.cmd.edit(".")
+      check_listing("one")
     end
   end
   assert(vim.v.errmsg == "", vim.v.errmsg)

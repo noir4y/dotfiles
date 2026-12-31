@@ -61,7 +61,8 @@ return {
       local function enter_directory(event)
         local path = vim.api.nvim_buf_get_name(event.buf)
         local buf = vim.bo[event.buf]
-        if buf.buftype ~= "" or buf.filetype == "netrw" or vim.fn.isdirectory(path) == 0 then
+        if buf.buftype ~= "" or vim.fn.isdirectory(path) == 0 then
+          vim.w.directory_buf = nil
           return
         end
         local multiple = #vim.api.nvim_list_wins() > 1
@@ -69,13 +70,21 @@ return {
           return
         end
 
-        vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
+        local rendered = buf.filetype == "netrw" and vim.api.nvim_buf_line_count(event.buf) > 1
+        if not rendered or vim.w.directory_buf ~= event.buf then
+          vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
+        end
+        vim.w.directory_buf = event.buf
+        if rendered then
+          return
+        end
         if multiple then
           -- nvim-tree shares one root across tabs and supports one tree window per tab.
           vim.g.netrw_dirhistmax = 0
           -- The narrow listing tries to unmap missing buffer-local w and b (E31).
           vim.g.netrw_liststyle = 2
           vim.cmd("packadd! netrw")
+          buf.modifiable = true
           vim.fn["netrw#LocalBrowseCheck"](path)
         else
           buf.buflisted = false
