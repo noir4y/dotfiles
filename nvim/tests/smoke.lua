@@ -201,7 +201,6 @@ local function check_completion()
     local ready, closed, mode
     local previews = {}
     local sequence = table.concat(input)
-    local last = sequence:match("<[^>]+>$")
     vim.keymap.set("i", "<Plug>(WaitForCompletion)", function()
       ready = vim.wait(2000, cmp.visible)
         and #cmp.get_entries() == #vim.split(words, " ")
@@ -222,7 +221,7 @@ local function check_completion()
       else
         closed = not cmp.visible()
         mode = api.nvim_get_mode().mode
-        local finish = last == "<CR>" and "x<Esc>" or "<Esc>"
+        local finish = vim.endswith(sequence, "<CR>") and "x<Esc>" or "<Esc>"
         api.nvim_feedkeys(vim.keycode(finish), "t", false)
       end
     end, { buffer = true })
@@ -236,7 +235,7 @@ local function check_completion()
     assert(ready, "Expected unselected completions for " .. words)
     assert(closed, sequence .. " left the completion menu open")
     assert(mode == "i", sequence .. " left Insert mode")
-    assert(confirmed == (last == "<C-y>"), "Unexpected confirmation state after " .. sequence)
+    assert(confirmed == (sequence:find("<C-y>", 1, true) ~= nil), "Unexpected confirmation state after " .. sequence)
     local actual = api.nvim_buf_get_lines(0, 0, -1, false)
     assert(vim.deep_equal(actual, expected), "Unexpected lines after " .. sequence .. ": " .. vim.inspect(actual))
     return previews
@@ -244,7 +243,7 @@ local function check_completion()
 
   complete("applefruit", { "<CR>" }, { "applefruit", "  ap", "  x" })
   complete("applefruit", { "<Down>", "<C-y>" }, { "applefruit", "  applefruit" })
-  for _, key in ipairs({ "<Down>", "<Tab>" }) do
+  for _, key in ipairs({ "<Down>", "<Tab>", "<C-n>", "<C-p>" }) do
     complete("applefruit", { key, "<CR>" }, { "applefruit", "  applefruitx" })
     complete("applefruit", { key, "<C-e>" }, { "applefruit", "  ap" })
     complete("applefruit", { key .. "<CR>" }, { "applefruit", "applefruitx" }, "ap")
@@ -264,16 +263,20 @@ local function check_completion()
     end
   end
 
+  local start = { line = 0, character = 0 }
+  local edit = { range = { start = start, ["end"] = start }, newText = "import " }
+  local item = { label = "applefruit", additionalTextEdits = { edit } }
   local source = cmp.register_source("with_edit", {
     complete = function(_, _, callback)
-      local start = { line = 0, character = 0 }
-      local edit = { range = { start = start, ["end"] = start }, newText = "import " }
-      callback({ { label = "applefruit", additionalTextEdits = { edit } } })
+      callback({ item })
     end,
   })
   cmp.setup.buffer({ sources = { { name = "with_edit" } } })
   complete("fruit", { "<Down><CR>" }, { "fruit", "  applefruitx" })
   complete("fruit", { "<Down><C-y>" }, { "import fruit", "  applefruit" })
+  item.insertTextFormat = vim.lsp.protocol.InsertTextFormat.Snippet
+  item.insertText = "applefruit(${1:arg})$0"
+  complete("fruit", { "<Down><C-y>x" }, { "import fruit", "  applefruit(x)" })
   cmp.unregister_source(source)
   vim.cmd("bwipeout!")
 end
