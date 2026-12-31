@@ -105,7 +105,7 @@ return {
           if vim.fn.exists("#nvim.dir#BufEnter") == 1 then
             return
           end
-          vim.api.nvim_create_autocmd("BufEnter", {
+          vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
             group = vim.api.nvim_create_augroup("FileTreeDirectory", { clear = true }),
             nested = true,
             callback = enter_directory,

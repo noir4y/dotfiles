@@ -44,7 +44,7 @@ local function check_switch(global_cwd, native)
   else
     vim.cmd.edit("../two")
   end
-  local target = file_first and "one" or "two"
+  local target = (split or tabs) and vim.v.argv[#vim.v.argv] or "two"
   check_listing(target)
   vim.cmd.edit("demo.txt")
   local settled = false
