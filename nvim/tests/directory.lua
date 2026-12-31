@@ -85,8 +85,11 @@ local function check_switch(global_cwd, native)
       vim.cmd.close()
       check_listing("three")
       vim.cmd.NvimTreeClose()
-      vim.cmd("edit ../two/demo.txt | NvimTreeFindFile")
+      -- The target is below the last line of the previous listing.
+      vim.cmd("edit ../two/z-last.txt | NvimTreeFindFile")
       check_tree("two")
+      api.nvim_feedkeys(vim.keycode("<CR>"), "xt", false)
+      assert(api.nvim_get_current_line() == "last file", "NvimTreeFindFile lost its selection")
       assert(vim.v.errmsg == "", vim.v.errmsg)
       return
     elseif keys == ":NvimTreeFindFileToggle!<CR>" then

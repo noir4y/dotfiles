@@ -165,28 +165,22 @@ if not sync_cwd then
   -- An explicit path creates a new explorer before TreePreOpen.
   local rendered, source, pending
   api.events.subscribe(api.events.Event.TreePreOpen, function()
-    local previous = rendered
-    if not previous then
-      return
-    end
-    if previous == explorer() then
+    if rendered and rendered == explorer() then
       source = { path = current_path(), cwd = vim.fn.getcwd() }
     end
-    -- Reusing an unnamed buffer queues a BufUnload draw from the previous explorer.
-    -- Let the new explorer draw last, including when the command supplied a root.
-    vim.schedule(function()
-      local current = explorer()
-      if current and current ~= previous and api.tree.is_visible() then
-        current.renderer:draw()
-      end
-    end)
   end)
   -- In-place opens draw the original explorer once more after TreeOpen.
   api.events.subscribe(api.events.Event.TreeOpen, function()
     pending, source = source, nil
   end)
   api.events.subscribe(api.events.Event.TreeRendered, function()
-    rendered = explorer()
+    local current = explorer()
+    if rendered and rendered ~= current then
+      -- core.init destroyed the old explorer, but its queued BufUnload draw can
+      -- overwrite the new listing and move the cursor. Retire only that renderer.
+      rendered.renderer.draw = function() end
+    end
+    rendered = current
     if pending then
       local file = pending
       pending = nil

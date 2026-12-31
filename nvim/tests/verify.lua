@@ -173,6 +173,7 @@ for _, dir in ipairs({ "one", "two", "three" }) do
   fn.writefile({ dir .. " content" }, join(tmp, dir, "demo.txt"))
   fn.writefile({}, join(tmp, dir, "only-" .. dir .. ".txt"))
 end
+fn.writefile({ "last file" }, join(tmp, "two", "z-last.txt"))
 fn.writefile({ "old content" }, join(tmp, "old.txt"))
 check("directory", true, "one", "two")
 check("directory", true, "one", "two", "three")
