@@ -65,15 +65,20 @@ return {
           vim.w.directory_buf = nil
           return
         end
+        if event.event == "WinNew" then
+          vim.w.directory_buf = event.buf
+          return
+        end
         local multiple = #vim.api.nvim_list_wins() > 1
         if multiple and not require("autocmds").is_focused_window() then
           return
         end
 
         local rendered = buf.filetype == "netrw" and vim.api.nvim_buf_line_count(event.buf) > 1
-        if not rendered or vim.w.directory_buf ~= event.buf then
-          vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
+        if vim.w.directory_buf == event.buf and (event.event == "WinEnter" or rendered) then
+          return
         end
+        vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
         vim.w.directory_buf = event.buf
         if rendered then
           return
@@ -105,7 +110,7 @@ return {
           if vim.fn.exists("#nvim.dir#BufEnter") == 1 then
             return
           end
-          vim.api.nvim_create_autocmd({ "BufEnter", "WinEnter" }, {
+          vim.api.nvim_create_autocmd({ "BufEnter", "WinNew", "WinEnter" }, {
             group = vim.api.nvim_create_augroup("FileTreeDirectory", { clear = true }),
             nested = true,
             callback = enter_directory,
