@@ -36,6 +36,13 @@ local function check_switch(global_cwd, native)
     check_layout()
   end
 
+  local function check_local_edit(dir)
+    assert(vim.fn.haslocaldir() == 1, "Split lost an explicit :lcd")
+    vim.cmd.edit(dir == "." and "old.txt" or "demo.txt")
+    assert(api.nvim_get_current_line() == (dir == "." and "old content" or "two content"), "Split reset :lcd")
+    vim.cmd.close()
+  end
+
   check_first()
   local target = (split or tabs) and vim.v.argv[#vim.v.argv] or "two"
   if split and not native then
@@ -50,12 +57,13 @@ local function check_switch(global_cwd, native)
       vim.cmd.edit("old.txt")
       assert(api.nvim_get_current_line() == "old content", "Temporary split changed the relative path")
     end
-    vim.cmd("split one | lcd " .. vim.fn.fnameescape(vim.fs.joinpath(global_cwd, "two")))
-    assert(vim.wait(1000, function()
-      return vim.bo.filetype == "netrw"
-    end))
-    vim.cmd.edit("demo.txt")
-    assert(api.nvim_get_current_line() == "two content", "Delayed split reset an explicit :lcd")
+    for _, dir in ipairs({ ".", "two" }) do
+      vim.cmd("split one | lcd " .. dir)
+      assert(vim.wait(1000, function()
+        return vim.bo.filetype == "netrw"
+      end))
+      check_local_edit(dir)
+    end
     return
   end
   if not native and tabs then
@@ -99,12 +107,12 @@ local function check_switch(global_cwd, native)
     vim.cmd.close()
     api.nvim_set_current_win(listing)
     vim.cmd.lcd(target)
-    vim.fn.win_execute(first, "aboveleft split old.txt | lcd two")
-    api.nvim_set_current_win(vim.fn.win_getid(1))
-    vim.cmd.edit("demo.txt")
-    assert(api.nvim_get_current_line() == "two content", "Split lost an explicit background :lcd")
-    vim.cmd.close()
-    api.nvim_set_current_win(listing)
+    for _, dir in ipairs({ ".", "two" }) do
+      vim.fn.win_execute(first, "aboveleft split old.txt | lcd " .. dir)
+      api.nvim_set_current_win(vim.fn.win_getid(1))
+      check_local_edit(dir)
+      api.nvim_set_current_win(listing)
+    end
     check_listing(target)
   end
   vim.cmd.edit("demo.txt")

@@ -59,9 +59,15 @@ return {
     cmd = "NvimTreeToggle",
     init = function()
       local new_split
-      local function enter_directory(event, split_cwd)
+      local function enter_directory(event, keep_cwd)
         local win = vim.api.nvim_get_current_win()
-        if event.event == "WinLeave" then
+        if event.event == "DirChanged" then
+          if not vim.v.event.changed_window then
+            vim.w.temporary_cwd = nil
+            vim.w.pending_lcd = nil
+          end
+          return
+        elseif event.event == "WinLeave" then
           new_split = nil
         elseif event.event == "WinNew" then
           new_split = win
@@ -69,18 +75,15 @@ return {
           if nr > 0 and vim.fn.haslocaldir(nr, tab) == 1 and vim.fn.haslocaldir() == 0 then
             -- Otherwise win_execute() restores the foreground window's local cwd as the global cwd.
             vim.cmd("noautocmd lcd .")
-            vim.w.temporary_cwd = vim.fn.getcwd()
+            vim.w.temporary_cwd = true
           end
         elseif event.event == "WinEnter" and new_split ~= win and vim.w.temporary_cwd then
-          local temporary = vim.w.temporary_cwd
           vim.w.temporary_cwd = nil
-          if vim.fn.getcwd() == temporary then
-            vim.cmd.cd({
-              args = { vim.fn.getcwd(-1, -1) },
-              magic = { file = false, bar = false },
-              mods = { noautocmd = true },
-            })
-          end
+          vim.cmd.cd({
+            args = { vim.fn.getcwd(-1, -1) },
+            magic = { file = false, bar = false },
+            mods = { noautocmd = true },
+          })
         end
 
         local path = vim.api.nvim_buf_get_name(event.buf)
@@ -99,11 +102,13 @@ return {
         local multiple = #vim.api.nvim_list_wins() > 1
         if new_split == win and event.event == "BufEnter" then
           new_split = nil
-          local cwd = vim.fn.getcwd()
+          vim.w.pending_lcd = true
           -- win_execute() can restore the original window without another WinEnter.
           vim.schedule(function()
             if win == vim.api.nvim_get_current_win() and event.buf == vim.api.nvim_get_current_buf() then
-              enter_directory(event, cwd)
+              local pending = vim.w.pending_lcd
+              vim.w.pending_lcd = nil
+              enter_directory(event, not pending)
             end
           end)
           return
@@ -116,7 +121,7 @@ return {
         if vim.w.directory_buf == event.buf and (event.event == "WinEnter" or rendered) then
           return
         end
-        if not split_cwd or split_cwd == vim.fn.getcwd() then
+        if not keep_cwd then
           vim.cmd.lcd({ args = { path }, magic = { file = false, bar = false } })
         end
         vim.w.directory_buf = event.buf
@@ -150,7 +155,7 @@ return {
           if vim.fn.exists("#nvim.dir#BufEnter") == 1 then
             return
           end
-          vim.api.nvim_create_autocmd({ "BufEnter", "WinNew", "WinEnter", "WinLeave" }, {
+          vim.api.nvim_create_autocmd({ "BufEnter", "WinNew", "WinEnter", "WinLeave", "DirChanged" }, {
             group = vim.api.nvim_create_augroup("FileTreeDirectory", { clear = true }),
             nested = true,
             callback = enter_directory,
