@@ -60,8 +60,12 @@ if not sync_cwd then
   -- The public get_nodes() copies every node, even for a root lookup.
   local explorer = require("nvim-tree.core").get_explorer
 
+  local function current_path()
+    return vim.bo.filetype == "netrw" and vim.b.netrw_curdir or vim.api.nvim_buf_get_name(0)
+  end
+
   vim.api.nvim_create_user_command("NvimTreeToggle", function(opts)
-    local path = vim.api.nvim_buf_get_name(0)
+    local path = current_path()
     local initial = vim.v.vim_did_enter == 0 and vim.fn.isdirectory(path) == 1
     if initial then
       vim.bo.buflisted = false
@@ -95,7 +99,7 @@ if not sync_cwd then
   local rendered, source, pending
   api.events.subscribe(api.events.Event.TreePreOpen, function()
     if rendered and rendered == explorer() then
-      source = { path = vim.api.nvim_buf_get_name(0), cwd = vim.fn.getcwd() }
+      source = { path = current_path(), cwd = vim.fn.getcwd() }
     end
   end)
   -- In-place opens draw the original explorer once more after TreeOpen.

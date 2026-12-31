@@ -28,12 +28,12 @@ local function check_switch(global_cwd, native)
     end
   end
 
-  local function check_toggle(dir)
-    vim.cmd.NvimTreeToggle()
+  local function check_toggle(root, ...)
+    vim.cmd.NvimTreeToggle(...)
     local tree = require("nvim-tree.api").tree
-    assert(tree.get_nodes().absolute_path == vim.fs.joinpath(global_cwd, dir), "Toggle missed " .. dir)
+    assert(tree.get_nodes().absolute_path == root, "Toggle missed " .. root)
     vim.cmd.NvimTreeToggle()
-    check_listing(dir)
+    check_layout()
   end
 
   check_first()
@@ -60,11 +60,14 @@ local function check_switch(global_cwd, native)
   end
   if not native and tabs then
     vim.cmd("normal -")
-    vim.cmd.NvimTreeToggle()
-    assert(require("nvim-tree.api").tree.get_nodes().absolute_path == global_cwd, "First toggle missed netrw root")
-    vim.cmd.NvimTreeToggle()
+    -- netrw leaves the buffer unnamed when another window already lists this directory.
+    vim.cmd("0file")
+    check_toggle(global_cwd)
+    check_toggle(vim.fs.joinpath(global_cwd, "one"), ".")
+    check_toggle(global_cwd)
     vim.cmd.edit(".")
-    check_toggle("one")
+    check_toggle(vim.fs.joinpath(global_cwd, "one"))
+    check_listing("one")
   end
   if split then
     vim.cmd.wincmd("w")
@@ -83,7 +86,8 @@ local function check_switch(global_cwd, native)
   end
   check_listing(target)
   if not native and tabs then
-    check_toggle(target)
+    check_toggle(vim.fs.joinpath(global_cwd, target))
+    check_listing(target)
   elseif not native and file_first then
     vim.fn.win_execute(first, "aboveleft split old.txt")
     assert(vim.fn.getcwd(-1, -1) == global_cwd, "Background file split changed the global cwd")
