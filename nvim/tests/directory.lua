@@ -58,21 +58,37 @@ local function check_switch(global_cwd, native)
   local keys = vim.g.close_tree_keys
   if keys then
     local tree = require("nvim-tree.api").tree
-    assert(tree.is_visible())
     if keys == "q" then
       vim.cmd.lcd("../three")
     end
     local cwd = vim.fn.getcwd()
-    api.nvim_feedkeys(vim.keycode(keys), "xt", false)
-    -- Allow the directory handler for nvim-tree's replacement split to run.
-    settle()
-    check_layout()
-    assert(vim.fn.getcwd() == cwd, keys .. " changed the working directory")
-    assert(not tree.is_visible(), keys .. " reopened the tree")
-    assert(vim.fn.argidx() == 0)
+    local function close_tree()
+      assert(tree.is_visible())
+      api.nvim_feedkeys(vim.keycode(keys), "xt", false)
+      -- Allow the directory handler for nvim-tree's replacement split to run.
+      settle()
+      check_layout()
+      assert(vim.fn.getcwd() == cwd, keys .. " changed the working directory")
+      assert(not tree.is_visible(), keys .. " reopened the tree")
+      assert(vim.fn.argidx() == 0)
+    end
+    close_tree()
+    if keys == "<Space>n" then
+      local draft = api.nvim_get_current_buf()
+      api.nvim_set_current_line("unsaved draft")
+      for _ = 1, 2 do
+        vim.cmd.edit(".")
+        close_tree()
+        assert(api.nvim_get_current_line() == "", "Expected an empty buffer")
+      end
+      assert(api.nvim_buf_get_lines(draft, 0, 1, false)[1] == "unsaved draft", "Lost the draft")
+    end
     vim.cmd.edit("demo.txt")
     assert(api.nvim_buf_get_name(0) == vim.fs.joinpath(cwd, "demo.txt"))
     assert(api.nvim_get_current_line() == vim.fs.basename(cwd) .. " content")
+    for _, buf in ipairs(vim.fn.getbufinfo({ buflisted = 1 })) do
+      assert(buf.name ~= "" or buf.changed == 1, "Closing the tree left an empty buffer in the list")
+    end
     vim.cmd.next()
     check_listing("two")
     vim.cmd.previous()

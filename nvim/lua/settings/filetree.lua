@@ -64,14 +64,22 @@ if not sync_cwd then
     return vim.bo.filetype == "netrw" and vim.b.netrw_curdir or vim.api.nvim_buf_get_name(0)
   end
 
+  local fallback
   local function keep_cwd(command)
     return function(opts)
       local last = #vim.api.nvim_list_wins() == 1
       command(opts)
       -- The last tree opens a listed buffer in a split. Leave a directory argument
       -- for :next before the split's scheduled handler changes cwd and reopens it.
-      if last and vim.fn.isdirectory(vim.api.nvim_buf_get_name(0)) == 1 then
+      if not last or vim.fn.isdirectory(vim.api.nvim_buf_get_name(0)) == 0 then
+        return
+      end
+      local buf = fallback and vim.fn.getbufinfo(fallback)[1]
+      if buf and buf.listed == 1 and buf.name == "" and buf.changed == 0 then
+        vim.api.nvim_set_current_buf(fallback)
+      else
         vim.cmd.enew()
+        fallback = vim.api.nvim_get_current_buf()
       end
     end
   end
