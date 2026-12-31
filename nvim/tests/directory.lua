@@ -73,7 +73,25 @@ local function check_switch(global_cwd, native)
       assert(vim.fn.argidx() == 0)
     end
     close_tree()
-    if keys == "q" then
+    if keys == ":NvimTreeFindFileToggle!<CR>" then
+      api.nvim_feedkeys(vim.keycode("idraft<Esc>u"), "xt", false)
+      assert(not vim.bo.modified and api.nvim_get_current_line() == "")
+      vim.cmd.next()
+      settle()
+      check_listing("two")
+      api.nvim_feedkeys(vim.keycode("q<C-r>"), "xt", false)
+      assert(api.nvim_get_current_line() == "draft", "Lost the redo history")
+      assert(vim.v.errmsg == "", vim.v.errmsg)
+      return
+    elseif keys == ":NvimTreeClose<CR>" then
+      vim.cmd.badd("../two/demo.txt")
+      vim.cmd("next | NvimTreeClose")
+      settle()
+      check_layout()
+      assert(api.nvim_get_current_line() == "two content", "Chained close missed the file")
+      assert(vim.v.errmsg == "", vim.v.errmsg)
+      return
+    elseif keys == "q" then
       vim.cmd.next()
       check_listing("two")
       vim.cmd.edit("demo.txt")
