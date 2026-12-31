@@ -74,13 +74,19 @@ local function check_switch(global_cwd, native)
     end
     close_tree()
     if keys == ":NvimTreeToggle<CR>" then
+      local function check_tree(dir)
+        settle()
+        local buf = api.nvim_win_get_buf(tree.winid())
+        local entries = table.concat(api.nvim_buf_get_lines(buf, 0, -1, false), "\n")
+        assert(entries:find("only-" .. dir .. ".txt", 1, true), "Stale directory listing for " .. dir)
+      end
       vim.cmd("edit ../three | vnew")
-      settle()
-      local listing = api.nvim_win_get_buf(tree.winid())
-      local text = table.concat(api.nvim_buf_get_lines(listing, 0, -1, false), "\n")
-      assert(text:find("only-three.txt", 1, true), "Stale directory listing in the other split")
+      check_tree("three")
       vim.cmd.close()
       check_listing("three")
+      vim.cmd.NvimTreeClose()
+      vim.cmd("edit ../two/demo.txt | NvimTreeFindFile")
+      check_tree("two")
       assert(vim.v.errmsg == "", vim.v.errmsg)
       return
     elseif keys == ":NvimTreeFindFileToggle!<CR>" then

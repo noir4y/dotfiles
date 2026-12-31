@@ -155,18 +155,6 @@ if not sync_cwd then
       end
     elseif cwd and vim.fn.isdirectory(path) == 1 then
       api.tree.change_root(path)
-      -- Reusing an unnamed buffer queues a BufUnload draw from the previous explorer.
-      local current = explorer()
-      if current and current.absolute_path ~= root then
-        local buf, tick = vim.api.nvim_get_current_buf(), vim.b.changedtick
-        vim.schedule(function()
-          local win = api.tree.winid()
-          local same_tree = win and vim.api.nvim_win_get_buf(win) == buf and current == explorer()
-          if same_tree and vim.b[buf].changedtick ~= tick then
-            current.renderer:draw()
-          end
-        end)
-      end
     elseif cwd then
       if outside or (vim.fs.relpath(root, cwd) and vim.fs.relpath(cwd, path)) then
         api.tree.change_root(cwd)
@@ -177,9 +165,21 @@ if not sync_cwd then
   -- An explicit path creates a new explorer before TreePreOpen.
   local rendered, source, pending
   api.events.subscribe(api.events.Event.TreePreOpen, function()
-    if rendered and rendered == explorer() then
+    local previous = rendered
+    if not previous then
+      return
+    end
+    if previous == explorer() then
       source = { path = current_path(), cwd = vim.fn.getcwd() }
     end
+    -- Reusing an unnamed buffer queues a BufUnload draw from the previous explorer.
+    -- Let the new explorer draw last, including when the command supplied a root.
+    vim.schedule(function()
+      local current = explorer()
+      if current and current ~= previous and api.tree.is_visible() then
+        current.renderer:draw()
+      end
+    end)
   end)
   -- In-place opens draw the original explorer once more after TreeOpen.
   api.events.subscribe(api.events.Event.TreeOpen, function()
