@@ -298,7 +298,7 @@
     "Alpha Component" : 1,
     "Green Component" : 0.76190185546875
   },
-  "Normal Font" : "MesloLGS-NF-Regular 13",
+  "Normal Font" : "MesloLGSNFM-Regular 13",
   "Use Selected Text Color (Dark)" : true,
   "Has Hotkey" : true,
   "Foreground Color" : {
