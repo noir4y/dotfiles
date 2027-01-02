@@ -340,45 +340,21 @@ local function check_display()
   vim.cmd.close()
 end
 
-local function check_tree()
+local function check_directory()
   local secret, cwd = api.nvim_get_current_buf(), vim.fn.getcwd()
   local directory = vim.fn.tempname()
   assert(vim.fn.mkdir(directory, "p") == 1)
   vim.fn.writefile({ "example" }, vim.fs.joinpath(directory, "unique-target.txt"))
-  local builtin = vim.fn.exists("#nvim.dir#BufEnter") == 1
-  if builtin then
-    vim.cmd.edit(directory)
-    assert(vim.bo.filetype == "directory" and vim.bo.readonly)
-    api.nvim_set_current_buf(secret)
-  end
-  -- Exercise the actual lazy command before requiring any tree module.
-  assert(not package.loaded["nvim-tree"])
-  keys("<Space>n")
-  local tree = require("nvim-tree.api").tree
-  assert(tree.is_visible() and vim.bo.filetype == "NvimTree")
-  vim.cmd.NvimTreeToggle()
-  assert(not tree.is_visible() and api.nvim_get_current_buf() == secret)
-  tree.toggle({ focus = false })
-  assert(tree.is_visible() and api.nvim_get_current_buf() == secret and vim.o.clipboard == "")
-  tree.close()
-  assert(api.nvim_get_current_buf() == secret and vim.o.clipboard == "")
-  assert(vim.v.errmsg == "", vim.v.errmsg)
-  -- Reopening an existing directory must not let two plugins claim its buffer.
-  vim.cmd.edit(directory)
-  if builtin then
-    assert(vim.bo.filetype == "directory" and vim.bo.readonly and not tree.is_visible())
-  else
-    assert(vim.bo.filetype == "NvimTree" and tree.is_visible())
-    assert(tree.get_nodes().absolute_path == vim.uv.fs_realpath(directory), "Stale file tree root")
-  end
+  vim.cmd.split(directory)
+  assert(vim.wait(1000, function()
+    return vim.bo.filetype == "directory" or vim.bo.filetype == "netrw"
+  end), "Missing directory listing")
   local listing = table.concat(api.nvim_buf_get_lines(0, 0, -1, false), "\n")
   assert(listing:find("unique-target.txt", 1, true), "Opened the wrong directory")
-  if not builtin then
-    tree.close()
-    vim.cmd.cd(cwd)
-  end
-  api.nvim_set_current_buf(secret)
-  assert(vim.o.clipboard == "" and vim.v.errmsg == "", vim.v.errmsg)
+  vim.cmd.close()
+  assert(api.nvim_get_current_buf() == secret and vim.o.clipboard == "")
+  assert(vim.fn.getcwd() == cwd, "Directory split changed the original working directory")
+  assert(vim.v.errmsg == "", vim.v.errmsg)
 end
 
 local function check_dap(layout, expected)
@@ -493,7 +469,7 @@ local function run()
   local sensitive = require("sensitive")
   assert(sensitive.protected(0))
   expect_notification("Translation disabled for sensitive files", keys, "<Space>th")
-  check_tree()
+  check_directory()
   vim.cmd.file("renamed.txt")
   assert(sensitive.protected(0), "A renamed sensitive buffer lost protection")
   vim.cmd.edit("test.html")

@@ -173,7 +173,6 @@ for _, dir in ipairs({ "one", "two", "three" }) do
   fn.writefile({ dir .. " content" }, join(tmp, dir, "demo.txt"))
   fn.writefile({}, join(tmp, dir, "only-" .. dir .. ".txt"))
 end
-fn.writefile({ "last file" }, join(tmp, "two", "z-last.txt"))
 fn.writefile({ "old content" }, join(tmp, "old.txt"))
 check("directory", true, "one", "two")
 check("directory", true, "one", "two", "three")
@@ -183,18 +182,5 @@ check("directory", true, "-O", "one", "one")
 check("directory", true, "-p", "one", "two")
 check("directory", true, "-O", "old.txt", "one")
 if fn.has("nvim-0.13") == 0 then
-  check("directory", true, "+NvimTreeToggle", "nvim/tests")
-  local close_keys = {
-    "<Space>n",
-    "q",
-    ":NvimTreeClose<CR>",
-    ":NvimTreeToggle<CR>",
-    ":NvimTreeFindFileToggle<CR>",
-    ":NvimTreeFindFileToggle!<CR>",
-  }
-  for _, keys in ipairs(close_keys) do
-    check("directory", true, "+let g:close_tree_keys = '" .. keys .. "'", "one", "two")
-  end
-  check("directory", true, "+let g:close_tree_keys = 'q'", "one", "two", "three")
   check("directory", true, "-p", "old.txt", "one")
 end

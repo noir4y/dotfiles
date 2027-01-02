@@ -71,7 +71,20 @@ local function check_leader_keys()
     end
   end
   assert(#conflicts == 0, "Leader keys waiting for input: " .. table.concat(conflicts, ", "))
-  assert(vim.fn.maparg("<Space>f", "n") ~= "" and vim.fn.maparg("<Space>h", "n") ~= "")
+  assert(vim.fn.maparg("<Space>h", "n") ~= "")
+  assert(vim.fn.maparg("<Space>n", "n") == "", "Unexpected file tree shortcut")
+  local pickers = { f = "files", g = "live_grep", b = "buffers", e = "git_status" }
+  local fzf = {}
+  package.loaded["fzf-lua"] = fzf
+  for key, picker in pairs(pickers) do
+    local opened = false
+    fzf[picker] = function()
+      opened = true
+    end
+    vim.api.nvim_feedkeys(" " .. key, "xt", false)
+    assert(opened, "Expected <leader>" .. key .. " to open " .. picker)
+  end
+  package.loaded["fzf-lua"] = nil
 
   vim.api.nvim_buf_set_lines(0, 0, -1, false, { "one", "two", "three" })
   for key, action in pairs({ s = "stage_hunk", r = "reset_hunk" }) do

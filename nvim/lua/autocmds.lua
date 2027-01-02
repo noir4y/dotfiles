@@ -134,4 +134,13 @@ autocmd("BufReadPost", {
   command = [[silent! normal! g`"zv]],
 })
 
-return { is_focused_window = is_focused_window }
+autocmd("VimEnter", {
+  group = group,
+  once = true,
+  nested = true,
+  callback = function(event)
+    if vim.fn.exists("#nvim.dir#BufEnter") == 0 then
+      require("settings.directory")(event)
+    end
+  end,
+})

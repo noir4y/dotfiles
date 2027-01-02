@@ -82,13 +82,14 @@ local function check_window_switches(background)
   end, function()
     api.nvim_win_close(vim.fn.bufwinid("other.txt"), false)
   end)
-  local tree = require("nvim-tree.api").tree
-  check_visit("Unfocused tree", function()
-    tree.toggle({ focus = false })
-    assert(tree.is_visible())
-    local directory = vim.uv.fs_realpath(vim.fn.expand("%:p:h"))
-    assert(tree.get_nodes().absolute_path == directory, "Reopened tree lost the source directory")
-  end, tree.close)
+  local unfocused
+  check_visit("Unfocused split", function()
+    local buf = api.nvim_create_buf(false, true)
+    vim.bo[buf].bufhidden = "wipe"
+    unfocused = api.nvim_open_win(buf, false, { split = "right" })
+  end, function()
+    api.nvim_win_close(unfocused, false)
+  end)
   local function toggle_dap()
     keys("<F9>")
   end
