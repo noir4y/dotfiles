@@ -32,7 +32,7 @@ dashboard preview source: ./logo.txt
 - [neovim](https://neovim.io/) 0.12 or newer
 - [Tree-sitter CLI](https://github.com/tree-sitter/tree-sitter) 0.26.1 or newer, a C compiler, curl and tar for parser installation
 - [fd](https://github.com/sharkdp/fd) for file search
-- [Node.js](https://nodejs.org/) (`nvim-dap` PHP adapter)
+- [Node.js](https://nodejs.org/) (`nvim-dap` PHP adapter and `--optional` Cask checks)
 - [oh-my-zsh](https://ohmyz.sh/)
 - [ripgrep](https://github.com/BurntSushi/ripgrep) (`fzf-lua` `live_grep`)
 - [fzf](https://github.com/junegunn/fzf)
@@ -48,6 +48,7 @@ dashboard preview source: ./logo.txt
 - Postman (`postman`)
 - Google Chrome (`google-chrome`)
 - Meslo LG Nerd Font (`font-meslo-lg-nerd-font`)
+- MesloLGS NF (`font-meslo-for-powerlevel10k`) for the `MesloLGS-NF-Regular` font in [the iTerm2 profile](iterm.json)
 
 ### Optional (Shell / Git UX)
 
@@ -80,13 +81,17 @@ Packages installed with `--deps`: `git`, `neovim`, `herdr`, `zsh`, `ripgrep`, `f
 `--deps` also clones [Oh My Zsh](https://github.com/ohmyzsh/ohmyzsh) into `~/.oh-my-zsh` if the path is missing. If the path already exists, the installer leaves it untouched and checks that `oh-my-zsh.sh` is readable before linking your dotfiles.
 The installer leaves your login shell unchanged. The linked `.zshrc` loads Oh My Zsh the next time you start an interactive zsh session.
 
-Use `--optional` to install everything in `--deps` plus the [development applications and font](#optional-development-applications) via Homebrew Cask.
+Use `--optional` to install everything in `--deps` plus the [development applications and fonts](#optional-development-applications) via Homebrew Cask.
 
 ```zsh
 ./install.sh --optional
 ```
 
-Run `./install.sh --optional --dry-run` to preview the five `brew install --cask` commands without making changes.
+The installer skips apps and fonts installed outside Homebrew at the Cask destinations. If a manual font set is incomplete, install the missing fonts or move the existing files aside and rerun `./install.sh --optional`.
+
+If `brew info` omits the destination for an unmanaged app or font, the installer reads `HOMEBREW_CASK_OPTS` from `brew config`. This includes options from `brew.env`. The installer stops before installing Casks if `--appdir` or `--fontdir` sets that destination or if it cannot read the options. Run `brew update` to get Homebrew 5.1.13 or later and retry.
+
+Run `./install.sh --optional --dry-run` to preview all six Casks without running Homebrew or Git. To test the installer offline with a temporary home directory and stub commands, run `bash tests/install.sh` from the repository root.
 
 `install.sh` creates links for:
 
@@ -118,7 +123,7 @@ Options:
 - `./install.sh --dry-run` (preview changes)
 - `./install.sh --force` (replace without backup)
 - `./install.sh --deps` (install required Homebrew packages and Oh My Zsh)
-- `./install.sh --optional` (install required dependencies, development applications and the font)
+- `./install.sh --optional` (install required dependencies, development applications and fonts)
 
 ## First Launch
 

@@ -16,7 +16,7 @@ Options:
   -n, --dry-run   Print actions without changing files
   -f, --force     Replace existing files without creating backups
   -d, --deps      Install Homebrew packages and Oh My Zsh (macOS)
-  -o, --optional  Install required tools, development apps and a font (macOS)
+  -o, --optional  Install required tools, development apps and fonts (macOS)
   -h, --help      Show this help
 USAGE
 }
@@ -91,6 +91,76 @@ install_oh_my_zsh() {
   fi
 }
 
+manual_casks() {
+  local info
+  info="$(brew info --json=v2 --cask "$@")" || return
+  node -e '
+    const { spawnSync } = require("child_process");
+    const fs = require("fs");
+    const path = require("path");
+    let caskOptions;
+
+    function readCaskOptions() {
+      const { status, stdout } = spawnSync("brew", ["config"], { encoding: "utf8" });
+      if (status !== 0) return null;
+      const prefix = "HOMEBREW_CASK_OPTS:";
+      const rows = stdout.split("\n").filter(line => line.startsWith(prefix));
+      if (rows.length !== 1) return null;
+      try {
+        const options = JSON.parse(rows[0].slice(prefix.length));
+        return Array.isArray(options) && options.every(arg => typeof arg === "string") ? options : null;
+      } catch {
+        return null;
+      }
+    }
+
+    function exists({ app, font, target }) {
+      const names = app || font;
+      if (!Array.isArray(names) || typeof names[0] !== "string" || !names[0]) {
+        throw new Error("Invalid app or font name from brew info.");
+      }
+      if (target === undefined) {
+        caskOptions ??= readCaskOptions();
+        const key = app ? "appdir" : "fontdir";
+        if (!caskOptions || caskOptions.some(arg => arg.replace(/^--/, "").startsWith(`${key}=`))) {
+          throw new Error(`Cannot verify the --${key} destination. Run brew update to get Homebrew 5.1.13 or later.`);
+        }
+        const base = app ? "/Applications" : path.join(process.env.HOME, "Library/Fonts");
+        target = path.join(base, path.basename(names[0]));
+      }
+      if (!path.isAbsolute(target)) throw new Error(`Check the Homebrew target for ${names[0]}. Expected an absolute path.`);
+      const stat = fs.statSync(target, { throwIfNoEntry: false });
+      if (app ? stat?.isDirectory() : stat?.isFile()) return true;
+      if (!stat && !fs.lstatSync(target, { throwIfNoEntry: false })) return false;
+      throw new Error(`Check ${target}. Expected ${app ? "an app directory" : "a font file"} or a valid symlink.`);
+    }
+
+    try {
+      const { casks } = JSON.parse(fs.readFileSync(0, "utf8"));
+      for (const token of process.argv.slice(1)) {
+        const matches = casks.filter(cask => cask.token === token);
+        if (matches.length !== 1) throw new Error(`Expected one Homebrew cask for ${token}.`);
+        const { installed, artifacts } = matches[0];
+        if (typeof installed === "string" && installed) continue;
+        const targets = artifacts.filter(item => item.app || item.font);
+        if (installed !== null || !targets.length) throw new Error(`Invalid Homebrew metadata for ${token}.`);
+        const present = targets.filter(exists);
+        if (!present.length) continue;
+        if (present.length < targets.length) {
+          console.error(`Incomplete manual installation of ${token}.`,
+            "Install the missing fonts or move the existing fonts aside and rerun ./install.sh --optional.");
+        }
+        console.log(token);
+      }
+    } catch (error) {
+      console.error(error instanceof SyntaxError || error instanceof TypeError
+        ? "Invalid output from brew info --json=v2 --cask. Check Homebrew and retry."
+        : error.message);
+      process.exitCode = 1;
+    }
+  ' "$@" <<< "$info"
+}
+
 install_deps() {
   if [ "$(uname -s)" != "Darwin" ]; then
     log "Skip dependency install (Homebrew flow is macOS only)"
@@ -130,8 +200,17 @@ install_deps() {
       postman
       google-chrome
       font-meslo-lg-nerd-font
+      font-meslo-for-powerlevel10k
     )
+    local manual=""
+    if [ "$DRY_RUN" = false ]; then
+      manual="$(manual_casks "${optional_casks[@]}")"
+    fi
     for pkg in "${optional_casks[@]}"; do
+      if grep -Fxq "$pkg" <<< "$manual"; then
+        log "Skip: $pkg already exists outside Homebrew."
+        continue
+      fi
       run brew install --cask "$pkg"
     done
 
