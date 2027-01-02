@@ -141,7 +141,6 @@ Launch `lazygit` in a repository with a modified file. Select the file and check
 - Grep: `<leader>g`
 - Buffers: `<leader>b`
 - Git status picker: `<leader>e`
-- File tree toggle: `<leader>n`
 - Window resize mode: `<leader>w`
 - DAP: `<F1>`..`<F5>`, `<F9>`, `<F10>`
 
@@ -161,11 +160,8 @@ When Gitsigns attaches to a buffer, use `<leader>H` for Git actions.
 - You can move the cursor while the formatter runs. Neovim discards the result if you edit the text, rename the buffer, change the filetype or switch trusted projects. Press `Alt-f` again to format your changes. Wait for the edits to appear before saving.
 - PHP formatting requires PHP CLI and PHPCBF. Intelephense formatting is disabled. Templates use LF internally and keep the buffer's line endings on write. EditorConfig controls whitespace on save.
 - `nvim subdir` shows the directory immediately. From that view, `:edit demo.lua` opens `subdir/demo.lua`. The global working directory stays where you started Neovim.
-- On Neovim 0.12, `:next` and `:edit ../other` set the window's working directory when they open a directory. A single window uses nvim-tree. Moving the tree root with `<C-]>` or `-` leaves the working directory unchanged.
-- On 0.12, `nvim -O one two` and `nvim -p one two` use Neovim's bundled netrw for independent directory listings. Each window keeps its own working directory. You can still open nvim-tree with `<leader>n`.
-- On 0.12, closing the only tree with `<leader>n`, `q` or `:NvimTreeClose` keeps the working directory, including an explicit `:lcd`. Use `:next` to move to the next directory argument.
-- Use `:NvimTreeToggle` for the file tree. When Neovim provides a built-in read-only listing, it handles directories at startup and on `:edit` even after the tree opens.
-- On 0.12, reopening the tree follows the current file and keeps a selected subtree for files inside it. For a new file, it honors `:cd` and `:lcd`. Use `:NvimTreeToggle .` to show the working directory even when the current file is elsewhere.
+- Neovim 0.12 uses the bundled netrw for directory listings. Neovim 0.13 uses its built-in read-only listing. Use `:edit .` to list the working directory or `<leader>f` to search for files with fzf-lua.
+- With `nvim -O one two` or `nvim -p one two`, each window keeps its own working directory. Use `:next` and `:previous` to switch between directory arguments.
 - Use native `gcc` and `gc` for comments, `gO` for document symbols and insert-mode `Ctrl-s` for signature help.
 - In Normal mode, `gn` selects the next search match, `ga` shows the character code, and `ge` moves to the end of the previous word. These commands stay the same when an LSP client attaches or detaches.
 - Use `grn` to rename a symbol, `gra` for code actions, and `Ctrl-w d` to show diagnostics under the cursor. The shortcuts for hover (`gh`) and definition (`Ctrl-]`) are buffer-local when a client supports them.

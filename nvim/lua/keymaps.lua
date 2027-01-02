@@ -68,9 +68,6 @@ else
   map("n", "<C-p>", "<cmd>bprevious<CR>", opt)
   map("n", "<C-n>", "<cmd>bnext<CR>", opt)
 
-  -- Filetree
-  map("n", "<leader>n", "<cmd>NvimTreeToggle<CR>", opt)
-
   -- Keep the lazy command mapping when WinResizer loads.
   vim.g.winresizer_start_key = ""
   map("n", "<leader>w", "<cmd>WinResizerStartResize<CR>", opt)
