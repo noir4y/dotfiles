@@ -77,6 +77,9 @@ To install required dependencies at the same time (macOS + Homebrew):
 Packages installed with `--deps`: `git`, `neovim`, `herdr`, `zsh`, `ripgrep`, `fd`, `tree-sitter-cli`, `node`, `fzf`, `lazygit`, `delta`
 (`iTerm2` is required but must be installed manually)
 
+`--deps` also clones [Oh My Zsh](https://github.com/ohmyzsh/ohmyzsh) into `~/.oh-my-zsh` if the path is missing. If the path already exists, the installer leaves it untouched and checks that `oh-my-zsh.sh` is readable before linking your dotfiles.
+The installer leaves your login shell unchanged. The linked `.zshrc` loads Oh My Zsh the next time you start an interactive zsh session.
+
 Use `--optional` to install everything in `--deps` plus the [development applications and font](#optional-development-applications) via Homebrew Cask.
 
 ```zsh
@@ -114,7 +117,7 @@ Options:
 
 - `./install.sh --dry-run` (preview changes)
 - `./install.sh --force` (replace without backup)
-- `./install.sh --deps` (install required dependencies via Homebrew)
+- `./install.sh --deps` (install required Homebrew packages and Oh My Zsh)
 - `./install.sh --optional` (install required dependencies, development applications and the font)
 
 ## First Launch

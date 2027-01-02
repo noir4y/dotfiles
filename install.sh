@@ -15,7 +15,7 @@ Usage: ./install.sh [options]
 Options:
   -n, --dry-run   Print actions without changing files
   -f, --force     Replace existing files without creating backups
-  -d, --deps      Install required dependencies via Homebrew (macOS)
+  -d, --deps      Install Homebrew packages and Oh My Zsh (macOS)
   -o, --optional  Install required tools, development apps and a font (macOS)
   -h, --help      Show this help
 USAGE
@@ -74,7 +74,24 @@ link_file() {
   log "Linked: $dest -> $src"
 }
 
-install_deps_with_brew() {
+install_oh_my_zsh() {
+  local dir="$HOME/.oh-my-zsh"
+  local init="$dir/oh-my-zsh.sh"
+
+  if [ ! -e "$dir" ] && [ ! -L "$dir" ]; then
+    run git clone --depth=1 https://github.com/ohmyzsh/ohmyzsh.git "$dir"
+    if [ "$DRY_RUN" = true ]; then
+      return
+    fi
+  fi
+
+  if [ ! -f "$init" ] || [ ! -r "$init" ]; then
+    log "Cannot read $init. Check the Oh My Zsh installation before retrying." >&2
+    return 1
+  fi
+}
+
+install_deps() {
   if [ "$(uname -s)" != "Darwin" ]; then
     log "Skip dependency install (Homebrew flow is macOS only)"
     return
@@ -103,6 +120,8 @@ install_deps_with_brew() {
   for pkg in "${required_packages[@]}"; do
     run brew install "$pkg"
   done
+
+  install_oh_my_zsh
 
   if [ "$INSTALL_OPTIONAL_DEPS" = true ]; then
     local optional_casks=(
@@ -153,7 +172,7 @@ done
 log "Dotfiles directory: $DOTFILES_DIR"
 
 if [ "$INSTALL_DEPS" = true ]; then
-  install_deps_with_brew
+  install_deps
 fi
 
 link_file "$DOTFILES_DIR/zshrc" "$HOME/.zshrc"
