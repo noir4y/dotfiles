@@ -52,12 +52,12 @@ local function animate_logo()
       'beams',
       '--beam-row-symbols',
       '☆',
-      '･',
-      '･',
+      '·',
+      '·',
       '--beam-column-symbols',
       '☆',
-      '･',
-      '･',
+      '·',
+      '·',
     }, { term = true, on_exit = vim.schedule_wrap(stop) })
   end)
   if job <= 0 then

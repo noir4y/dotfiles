@@ -47,8 +47,7 @@ dashboard preview source: ./logo.txt
 - TablePlus (`tableplus`)
 - Postman (`postman`)
 - Google Chrome (`google-chrome`)
-- Meslo LG Nerd Font (`font-meslo-lg-nerd-font`)
-- MesloLGS NF (`font-meslo-for-powerlevel10k`) for the `MesloLGS-NF-Regular` font in [the iTerm2 profile](iterm.json)
+- Meslo LG Nerd Font (`font-meslo-lg-nerd-font`) includes MesloLGS Nerd Font Mono for [the iTerm2 profile](iterm.json).
 
 ### Optional (Shell / Git UX)
 
@@ -81,7 +80,7 @@ Packages installed with `--deps`: `git`, `neovim`, `herdr`, `zsh`, `ripgrep`, `f
 `--deps` also clones [Oh My Zsh](https://github.com/ohmyzsh/ohmyzsh) into `~/.oh-my-zsh` if the path is missing. If the path already exists, the installer leaves it untouched and checks that `oh-my-zsh.sh` is readable before linking your dotfiles.
 The installer leaves your login shell unchanged. The linked `.zshrc` loads Oh My Zsh the next time you start an interactive zsh session.
 
-Use `--optional` to install everything in `--deps` plus the [development applications and fonts](#optional-development-applications) via Homebrew Cask.
+Use `--optional` to install everything in `--deps` plus [four development applications and Meslo LG Nerd Font](#optional-development-applications) via Homebrew Cask.
 
 ```zsh
 ./install.sh --optional
@@ -91,7 +90,7 @@ The installer skips apps and fonts installed outside Homebrew at the Cask destin
 
 If `brew info` omits the destination for an unmanaged app or font, the installer reads `HOMEBREW_CASK_OPTS` from `brew config`. This includes options from `brew.env`. The installer stops before installing Casks if `--appdir` or `--fontdir` sets that destination or if it cannot read the options. Run `brew update` to get Homebrew 5.1.13 or later and retry.
 
-Run `./install.sh --optional --dry-run` to preview all six Casks without running Homebrew or Git. To test the installer offline with a temporary home directory and stub commands, run `bash tests/install.sh` from the repository root.
+Run `./install.sh --optional --dry-run` to preview all five Casks without running Homebrew or Git. To test the installer offline with a temporary home directory and stub commands, run `bash tests/install.sh` from the repository root.
 
 `install.sh` creates links for:
 
@@ -123,11 +122,12 @@ Options:
 - `./install.sh --dry-run` (preview changes)
 - `./install.sh --force` (replace without backup)
 - `./install.sh --deps` (install required Homebrew packages and Oh My Zsh)
-- `./install.sh --optional` (install required dependencies, development applications and fonts)
+- `./install.sh --optional` (install required dependencies, development applications and Meslo LG Nerd Font)
 
 ## First Launch
 
-1. Import `~/dotfiles/iterm.json` in iTerm2 (`Settings > Profiles > Other Actions... > Import JSON Profiles...`).
+1. For a new iTerm2 profile, import `~/dotfiles/iterm.json` under **Settings > Profiles > Other Actions... > Import JSON Profiles...**.
+   If you already imported the profile, select **MesloLGS Nerd Font Mono** (Regular, 13 pt) under **Settings > Profiles > Text > Font**. The installer leaves existing profiles unchanged.
 2. (Optional) Install `terminaltexteffects (tte)` if you want animated dashboard logo output.
 3. Launch `nvim` to trigger automatic plugin installation.
 4. Open a source file and let Mason and Tree-sitter finish installing tools and parsers. Run `:MasonInstall php-debug-adapter` for PHP debugging. Restart Neovim after the initial installation.

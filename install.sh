@@ -16,7 +16,7 @@ Options:
   -n, --dry-run   Print actions without changing files
   -f, --force     Replace existing files without creating backups
   -d, --deps      Install Homebrew packages and Oh My Zsh (macOS)
-  -o, --optional  Install required tools, development apps and fonts (macOS)
+  -o, --optional  Install required tools, development apps and Meslo LG Nerd Font (macOS)
   -h, --help      Show this help
 USAGE
 }
@@ -200,7 +200,6 @@ install_deps() {
       postman
       google-chrome
       font-meslo-lg-nerd-font
-      font-meslo-for-powerlevel10k
     )
     local manual=""
     if [ "$DRY_RUN" = false ]; then

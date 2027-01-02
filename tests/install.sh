@@ -33,8 +33,7 @@ case "$*" in
   {"token":"docker-desktop","installed":null,"artifacts":[{"app":["Docker.app"],"target":"$HOME/My Apps/Docker.app"}]},
   {"token":"postman","installed":null,"artifacts":[{"app":["Postman.app"],"target":"$HOME/My Apps/Postman.app"}]},
   {"token":"google-chrome","installed":null,"artifacts":[{"app":["Google Chrome.app"],"target":"$HOME/My Apps/Google Chrome.app"}]},
-  {"token":"font-meslo-lg-nerd-font","installed":${FONT_VERSION:-null},"artifacts":[{"font":["Meslo.ttf"]}]},
-  {"token":"font-meslo-for-powerlevel10k","installed":${FONT_VERSION:-null},"artifacts":[{"font":["MesloLGS NF Bold.ttf"]},{"font":["MesloLGS NF Regular.ttf"]}]}
+  {"token":"font-meslo-lg-nerd-font","installed":${FONT_VERSION:-null},"artifacts":[{"font":["MesloLGSNerdFontMono-Bold.ttf"]},{"font":["MesloLGSNerdFontMono-Regular.ttf"]}]}
 ]}
 JSON
     ;;
@@ -55,9 +54,8 @@ install --cask tableplus
 install --cask postman
 install --cask google-chrome
 install --cask font-meslo-lg-nerd-font
-install --cask font-meslo-for-powerlevel10k
 EXPECTED
-test "$(grep -c 'brew install --cask' "$tmp/preview")" = 6
+test "$(grep -c 'brew install --cask' "$tmp/preview")" = 5
 test -d "$HOME/My Apps/Docker.app"
 test "$(cat "$HOME"/.dotfiles_backup_*/.zshrc)" = original
 test "$(readlink "$HOME/.zshrc")" = "$PWD/zshrc"
@@ -65,12 +63,12 @@ test "$(readlink "$HOME/.p10k.zsh")" = "$PWD/p10k.zsh"
 test "$(readlink "$HOME/.config/herdr/config.toml")" = "$PWD/herdr.toml"
 test "$(readlink "$HOME/.config/nvim")" = "$PWD/nvim"
 
-echo manual > "$HOME/Library/Fonts/MesloLGS NF Bold.ttf"
+echo manual > "$HOME/Library/Fonts/MesloLGSNerdFontMono-Bold.ttf"
 ./install.sh --optional > "$tmp/rerun" 2>&1
-grep -i 'incomplete.*font-meslo-for-powerlevel10k' "$tmp/rerun"
+grep -i 'incomplete.*font-meslo-lg-nerd-font' "$tmp/rerun"
 test "$(grep -c '^Already linked:' "$tmp/rerun")" = 4
-test "$(grep -c '^install --cask font-meslo-for-powerlevel10k$' "$HOME/brew.log")" = 1
-test "$(cat "$HOME/Library/Fonts/MesloLGS NF Bold.ttf")" = manual
+test "$(grep -c '^install --cask font-meslo-lg-nerd-font$' "$HOME/brew.log")" = 1
+test "$(cat "$HOME/Library/Fonts/MesloLGSNerdFontMono-Bold.ttf")" = manual
 
 status=0
 INFO_STATUS=21 ./install.sh --optional > "$tmp/failure" || status=$?
@@ -79,7 +77,7 @@ POSTMAN_STATUS=23 ./install.sh --optional > "$tmp/failure" 2>&1 || status=$?
 test "$status" = 23
 
 mkdir "$HOME/My Fonts"
-echo manual > "$HOME/My Fonts/Meslo.ttf"
+echo manual > "$HOME/My Fonts/MesloLGSNerdFontMono-Regular.ttf"
 expect_unknown_destination() {
   : > "$HOME/brew.log"
   if ./install.sh --optional > "$tmp/failure" 2>&1; then
