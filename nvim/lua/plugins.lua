@@ -302,17 +302,4 @@ return {
       require("dap.nvim-dap")
     end,
   },
-
-  -- Coding Agent
-  {
-    "zbirenbaum/copilot.lua",
-    cmd = "Copilot",
-    opts = {
-      suggestion = { enabled = true },
-      panel = { enabled = false },
-      should_attach = function(bufnr)
-        return vim.bo[bufnr].buflisted and vim.bo[bufnr].buftype == "" and not require("sensitive").protected(bufnr)
-      end,
-    },
-  },
 }

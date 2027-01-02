@@ -30,7 +30,7 @@ local function check_yank(share, command)
   assert(copied == (share and line or nil), "Unexpected clipboard behavior for " .. fn.bufname())
 end
 
-local should_attach
+local sensitive = require("sensitive")
 
 local function swapname()
   -- Unlike nvim_buf_* APIs, swapname(0) can refer to the alternate file.
@@ -38,7 +38,7 @@ local function swapname()
 end
 
 local function check_protected()
-  assert(not should_attach(0), "Copilot allowed for " .. fn.bufname())
+  assert(sensitive.protected(0), "Missing protection for " .. fn.bufname())
   assert(not vim.bo.swapfile and not vim.bo.undofile)
   assert(swapname() == "" and fn.filereadable(fn.undofile(fn.bufname())) == 0)
 end
@@ -48,27 +48,15 @@ local function check_saveas(path, target)
   vim.cmd.edit(path)
   vim.o.clipboard = "unnamed"
   local source, swap = api.nvim_get_current_buf(), swapname()
-  assert(should_attach(source) and fn.filereadable(swap) == 1)
-
-  -- A client attached before the name changed must be detached, even without the plugin installed.
-  local clients, detach = vim.lsp.get_clients, vim.lsp.buf_detach_client
-  local detached = false
-  vim.lsp.get_clients = function(filter)
-    return filter.bufnr == source and filter.name == "copilot" and not detached and { { id = 7 } } or {}
-  end
-  vim.lsp.buf_detach_client = function(buf, id)
-    assert(buf == source and id == 7)
-    detached = true
-  end
+  assert(not sensitive.protected(source) and fn.filereadable(swap) == 1)
   vim.cmd("silent saveas " .. target)
-  vim.lsp.get_clients, vim.lsp.buf_detach_client = clients, detach
-  assert(detached and fn.filereadable(swap) == 0)
+  assert(fn.filereadable(swap) == 0)
   check_protected()
   check_yank(false)
 
   -- The other half of :saveas only held a name. It must still support ordinary editing.
   vim.cmd.edit(path)
-  assert(api.nvim_get_current_buf() ~= source and should_attach(0), "Source inherited sensitive history")
+  assert(api.nvim_get_current_buf() ~= source and not sensitive.protected(0), "Source inherited sensitive history")
   assert(vim.o.clipboard == "unnamed" and vim.bo.swapfile and vim.bo.undofile)
   check_yank(true)
   api.nvim_set_current_line("changed")
@@ -78,9 +66,6 @@ local function check_saveas(path, target)
 end
 
 local function run()
-  should_attach = vim.iter(require("plugins")):find(function(spec)
-    return spec[1] == "zbirenbaum/copilot.lua"
-  end).opts.should_attach
   local dir = fn.tempname()
   assert(fn.mkdir(dir, "p") == 1)
   vim.cmd.cd(dir)
@@ -129,7 +114,7 @@ local function run()
   vim.cmd.bdelete()
   fn.bufload(unlisted)
   assert(initial_swap[unlisted] == "", "Loading an unlisted secret briefly created a swap")
-  assert(not vim.bo[unlisted].swapfile and not vim.bo[unlisted].undofile and not should_attach(unlisted))
+  assert(not vim.bo[unlisted].swapfile and not vim.bo[unlisted].undofile and sensitive.protected(unlisted))
   -- With a hidden buffer and no event-loop turn, BufReadPre can be the first
   -- opportunity to remove Neovim's empty swap header, before it reads any text.
   vim.cmd.edit(".env")
@@ -199,7 +184,7 @@ local function run()
   check_yank(false)
   api.nvim_buf_set_lines(0, 0, -1, false, { "replacement" })
   vim.cmd("silent saveas public.txt")
-  assert(vim.o.clipboard == "unnamedplus" and require("sensitive").protected(0))
+  assert(vim.o.clipboard == "unnamedplus")
   check_protected()
   check_yank(true)
   vim.cmd.file(".env.renamed")
@@ -235,7 +220,7 @@ local function run()
   api.nvim_buf_set_name(placeholder, ".env.placeholder")
   assert(not vim.bo[placeholder].undofile and vim.o.clipboard == "unnamedplus")
   api.nvim_buf_set_name(placeholder, "placeholder.md")
-  assert(not vim.bo[placeholder].swapfile and vim.bo[placeholder].undofile and should_attach(placeholder))
+  assert(not vim.bo[placeholder].swapfile and vim.bo[placeholder].undofile and not sensitive.protected(placeholder))
 
   fn.writefile({ "example" }, "server.PEM")
   fn.writefile({ "example" }, ".env.local")
