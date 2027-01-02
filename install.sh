@@ -16,7 +16,7 @@ Options:
   -n, --dry-run   Print actions without changing files
   -f, --force     Replace existing files without creating backups
   -d, --deps      Install required dependencies via Homebrew (macOS)
-  -o, --optional  Install optional dependencies via Homebrew (macOS)
+  -o, --optional  Install required tools, development apps and a font (macOS)
   -h, --help      Show this help
 USAGE
 }
@@ -105,10 +105,17 @@ install_deps_with_brew() {
   done
 
   if [ "$INSTALL_OPTIONAL_DEPS" = true ]; then
-    log "No additional optional Homebrew packages configured."
-  fi
+    local optional_casks=(
+      docker-desktop
+      tableplus
+      postman
+      google-chrome
+      font-meslo-lg-nerd-font
+    )
+    for pkg in "${optional_casks[@]}"; do
+      run brew install --cask "$pkg"
+    done
 
-  if [ "$INSTALL_OPTIONAL_DEPS" = true ]; then
     log "Dependency install step finished (required + optional)."
   else
     log "Dependency install step finished (required only)."

@@ -41,9 +41,16 @@ dashboard preview source: ./logo.txt
 - [Herdr](https://herdr.dev/)
 - [zsh](https://www.zsh.org/)
 
+### Optional (Development Applications)
+
+- [Docker Desktop](https://www.docker.com/) (`docker-desktop`)
+- TablePlus (`tableplus`)
+- Postman (`postman`)
+- Google Chrome (`google-chrome`)
+- Meslo LG Nerd Font (`font-meslo-lg-nerd-font`)
+
 ### Optional (Shell / Git UX)
 
-- [docker](https://www.docker.com/) (manual install)
 - [powerlevel10k](https://github.com/romkatv/powerlevel10k) (manual install)
 
 ### Optional (Neovim Feature Dependencies)
@@ -70,14 +77,13 @@ To install required dependencies at the same time (macOS + Homebrew):
 Packages installed with `--deps`: `git`, `neovim`, `herdr`, `zsh`, `ripgrep`, `fd`, `tree-sitter-cli`, `node`, `fzf`, `lazygit`, `delta`
 (`iTerm2` is required but must be installed manually)
 
-To include optional dependencies as well:
+Use `--optional` to install everything in `--deps` plus the [development applications and font](#optional-development-applications) via Homebrew Cask.
 
 ```zsh
 ./install.sh --optional
 ```
 
-Additional packages installed with `--optional`: none (only manual-install tools remain optional)
-(`docker` / `powerlevel10k` must be installed manually)
+Run `./install.sh --optional --dry-run` to preview the five `brew install --cask` commands without making changes.
 
 `install.sh` creates links for:
 
@@ -109,7 +115,7 @@ Options:
 - `./install.sh --dry-run` (preview changes)
 - `./install.sh --force` (replace without backup)
 - `./install.sh --deps` (install required dependencies via Homebrew)
-- `./install.sh --optional` (install optional dependencies via Homebrew)
+- `./install.sh --optional` (install required dependencies, development applications and the font)
 
 ## First Launch
 
