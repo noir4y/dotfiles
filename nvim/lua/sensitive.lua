@@ -62,9 +62,6 @@ function M.refresh(buf)
       end)
     end
     bo.swapfile, bo.undofile = false, false
-    for _, client in ipairs(vim.lsp.get_clients({ bufnr = buf, name = "copilot" })) do
-      vim.lsp.buf_detach_client(buf, client.id)
-    end
   elseif b.sensitive_options then
     local saved = b.sensitive_options
     bo.swapfile, bo.undofile = saved.swapfile, saved.undofile

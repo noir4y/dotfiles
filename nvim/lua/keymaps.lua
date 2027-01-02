@@ -38,9 +38,7 @@ else
     callback = function(event)
       -- LspDetach fires while the departing client is still attached.
       local clients = vim.tbl_filter(function(client)
-        return client.name ~= "null-ls"
-          and client.name ~= "copilot"
-          and not (event.event == "LspDetach" and client.id == event.data.client_id)
+        return client.name ~= "null-ls" and not (event.event == "LspDetach" and client.id == event.data.client_id)
       end, vim.lsp.get_clients({ bufnr = event.buf }))
       local current = {}
       for _, mapping in ipairs(vim.api.nvim_buf_get_keymap(event.buf, "n")) do

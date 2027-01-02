@@ -32,7 +32,7 @@ dashboard preview source: ./logo.txt
 - [neovim](https://neovim.io/) 0.12 or newer
 - [Tree-sitter CLI](https://github.com/tree-sitter/tree-sitter) 0.26.1 or newer, a C compiler, curl and tar for parser installation
 - [fd](https://github.com/sharkdp/fd) for file search
-- [Node.js](https://nodejs.org/) (`nvim-dap` php adapter / `copilot.lua`)
+- [Node.js](https://nodejs.org/) (`nvim-dap` PHP adapter)
 - [oh-my-zsh](https://ohmyz.sh/)
 - [ripgrep](https://github.com/BurntSushi/ripgrep) (`fzf-lua` `live_grep`)
 - [fzf](https://github.com/junegunn/fzf)
@@ -189,7 +189,7 @@ Immersive translation starts off. Use `<leader>tt` in an ordinary file or run `:
 
 Common secret filenames listed in `nvim/lua/sensitive.lua` opt out of write backups, automatic clipboard sharing and translation. Saving an unnamed buffer as `.env` stops automatic sharing immediately. When leaving a protected file for another window, sharing resumes on user input or when Neovim waits for input. Scripted yanks during the switch can stay local.
 
-Swap, persistent undo and automatic Copilot attachment stay disabled for the life of a buffer that held a sensitive file, even after a rename. A temporary buffer created only to exchange names during `:saveas` returns to its ordinary settings. Detection depends on filenames. Existing history and previously shared data are left intact.
+Swap and persistent undo stay disabled for the life of a buffer that held a sensitive file, even after a rename. A temporary buffer created only to exchange names during `:saveas` returns to its ordinary settings. Detection depends on filenames. Existing history and previously shared data are left intact.
 
 With the default settings, run `nvim .env.local` as usual. A yank or deletion that triggers `TextYankPost` in a protected buffer stops ShaDa writes for the rest of the session. You can still paste across buffers. Even if you switch to an ordinary file, Neovim skips all new ShaDa history on exit. Previously saved registers and history remain intact.
 
