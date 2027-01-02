@@ -131,7 +131,7 @@ if lazygit_dir="$(lazygit --print-config-dir)" &&
 fi
 ```
 
-This leaves an existing `config.yml` untouched. If you already have one, merge the delta command from `lazygit.yml` into your diff settings. The optional `C` shortcut requires a separate `~/.local/bin/lazygit-commit` helper.
+This leaves an existing `config.yml` untouched. If you already have one, merge the delta command from `lazygit.yml` into your diff settings.
 
 Launch `lazygit` in a repository with a modified file. Select the file and check that the diff shows line numbers and side-by-side changes.
 
